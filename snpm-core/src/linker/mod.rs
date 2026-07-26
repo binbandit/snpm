@@ -1,3 +1,4 @@
+mod modules_yaml;
 mod root;
 mod selection;
 mod virtual_store;
@@ -14,6 +15,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use hoist::{effective_hoisting, hoist_packages};
+pub use modules_yaml::write_modules_yaml;
 use root::{link_root_bins, link_root_dependencies, prune_stale_root_entries};
 use selection::filter_root_dependencies;
 use virtual_store::populate_virtual_store;

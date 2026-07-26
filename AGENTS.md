@@ -112,7 +112,6 @@ Public module exports in `snpm-core/src/lib.rs`:
 - Lockfile writes occur for install-plan paths where `include_dev = true`; production-only paths skip dev resolution and avoid writing dev-inclusive lockfile updates.
 - Integrity file: `node_modules/.snpm-integrity` at project root and per-project in workspace installs.
 - Hot install path validates cached install state against lockfile-derived integrity.
-- `node_modules/.modules.yaml` is written at the workspace root and per project. It is *not* install state — it only announces `virtualStoreDir` and `storeDir` so tools that gate file access on the project root can find packages that resolve outside it (Vite's dev server reads it to build `server.fs.allow`). Written as JSON, which is valid YAML: Vite parses it with `JSON.parse` rather than a YAML reader, and Vite only honors an *absolute* `virtualStoreDir`. Support landed in Vite 8.1.0; 6.x, 7.x and 8.0.x ignore the file, which is why `vite`/`vitepress` remain in `disable_global_virtual_store_for_packages`. Rewritten only when its contents change.
 
 ## Data Paths and Layout
 

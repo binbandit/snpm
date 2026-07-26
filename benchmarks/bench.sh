@@ -114,17 +114,25 @@ clear_local() {
 
 echo "━━━ Scenario 1: Cold install (no cache, no lockfile, no node_modules) ━━━"
 
+# Teardown goes in --prepare, not in the timed command. Each manager has a
+# differently shaped tree to delete -- snpm removes node_modules and .snpm,
+# bun removes one directory -- so timing the removal would charge them
+# unequally for something that is not install work.
 CMDS=()
+PREPS=()
 for pm in "${MANAGERS[@]}"; do
   case "$pm" in
     snpm)
-      CMDS+=(-n "snpm" "cd $WORK_DIR/$pm && rm -rf node_modules .snpm snpm-lock.yaml && rm -rf '$SNPM_PACKAGES_DIR'/* '$SNPM_METADATA_DIR'/* '$SNPM_TARBALL_DIR'/* && $SNPM_BIN install")
+      PREPS+=(--prepare "cd $WORK_DIR/$pm && rm -rf node_modules .snpm snpm-lock.yaml && rm -rf '$SNPM_PACKAGES_DIR'/* '$SNPM_METADATA_DIR'/* '$SNPM_TARBALL_DIR'/*")
+      CMDS+=(-n "snpm" "cd $WORK_DIR/$pm && $SNPM_BIN install")
       ;;
     pnpm)
-      CMDS+=(-n "pnpm" "cd $WORK_DIR/$pm && rm -rf node_modules pnpm-lock.yaml && rm -rf '$PNPM_STORE_DIR'/* && pnpm install --no-frozen-lockfile")
+      PREPS+=(--prepare "cd $WORK_DIR/$pm && rm -rf node_modules pnpm-lock.yaml && rm -rf '$PNPM_STORE_DIR'/*")
+      CMDS+=(-n "pnpm" "cd $WORK_DIR/$pm && pnpm install --no-frozen-lockfile")
       ;;
     bun)
-      CMDS+=(-n "bun" "cd $WORK_DIR/$pm && rm -rf node_modules bun.lockb && rm -rf '$BUN_CACHE_DIR'/* && bun install")
+      PREPS+=(--prepare "cd $WORK_DIR/$pm && rm -rf node_modules bun.lockb && rm -rf '$BUN_CACHE_DIR'/*")
+      CMDS+=(-n "bun" "cd $WORK_DIR/$pm && bun install")
       ;;
   esac
 done
@@ -132,7 +140,7 @@ done
 hyperfine --runs "$RUNS" --warmup "$WARMUP" \
   --export-json "$RESULTS_DIR/cold-install.json" \
   --export-markdown "$RESULTS_DIR/cold-install.md" \
-  "${CMDS[@]}"
+  "${PREPS[@]}" "${CMDS[@]}"
 
 echo ""
 
@@ -150,22 +158,32 @@ for pm in "${MANAGERS[@]}"; do
 done
 
 CMDS=()
+PREPS=()
 for pm in "${MANAGERS[@]}"; do
   case "$pm" in
     # snpm's project-local virtual store lives at <root>/.snpm, outside
     # node_modules. pnpm and bun keep theirs under node_modules, so removing
     # only node_modules would leave snpm's link farm intact and the three
     # managers starting from different states.
-    snpm) CMDS+=(-n "snpm" "cd $WORK_DIR/$pm && rm -rf node_modules .snpm && $SNPM_BIN install") ;;
-    pnpm) CMDS+=(-n "pnpm" "cd $WORK_DIR/$pm && rm -rf node_modules && pnpm install --frozen-lockfile") ;;
-    bun)  CMDS+=(-n "bun"  "cd $WORK_DIR/$pm && rm -rf node_modules && bun install") ;;
+    snpm)
+      PREPS+=(--prepare "cd $WORK_DIR/$pm && rm -rf node_modules .snpm")
+      CMDS+=(-n "snpm" "cd $WORK_DIR/$pm && $SNPM_BIN install")
+      ;;
+    pnpm)
+      PREPS+=(--prepare "cd $WORK_DIR/$pm && rm -rf node_modules")
+      CMDS+=(-n "pnpm" "cd $WORK_DIR/$pm && pnpm install --frozen-lockfile")
+      ;;
+    bun)
+      PREPS+=(--prepare "cd $WORK_DIR/$pm && rm -rf node_modules")
+      CMDS+=(-n "bun" "cd $WORK_DIR/$pm && bun install")
+      ;;
   esac
 done
 
 hyperfine --runs "$RUNS" --warmup "$WARMUP" \
   --export-json "$RESULTS_DIR/warm-install.json" \
   --export-markdown "$RESULTS_DIR/warm-install.md" \
-  "${CMDS[@]}"
+  "${PREPS[@]}" "${CMDS[@]}"
 
 echo ""
 

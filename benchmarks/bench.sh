@@ -31,6 +31,10 @@ SNPM_CACHE_DIR="$("$SNPM_BIN" config 2>/dev/null | grep 'cache dir:' | sed 's/.*
 SNPM_METADATA_DIR="$("$SNPM_BIN" config 2>/dev/null | grep 'metadata dir:' | sed 's/.*metadata dir: //' || echo "")"
 SNPM_PACKAGES_DIR="$("$SNPM_BIN" config 2>/dev/null | grep 'packages dir:' | sed 's/.*packages dir: //' || echo "")"
 
+# Downloaded tarball blobs. A cold install must re-fetch these, otherwise snpm
+# extracts from local disk while pnpm and bun re-download over the network.
+SNPM_TARBALL_DIR="${SNPM_CACHE_DIR:+$SNPM_CACHE_DIR/tarballs-v1}"
+
 # pnpm
 PNPM_STORE_DIR="$(pnpm store path 2>/dev/null || echo "")"
 
@@ -40,6 +44,7 @@ BUN_CACHE_DIR="${HOME}/.bun/install/cache"
 echo "Cache directories:"
 echo "  snpm packages: $SNPM_PACKAGES_DIR"
 echo "  snpm metadata: $SNPM_METADATA_DIR"
+echo "  snpm tarballs: $SNPM_TARBALL_DIR"
 echo "  pnpm store:    $PNPM_STORE_DIR"
 echo "  bun cache:     $BUN_CACHE_DIR"
 echo ""
@@ -78,6 +83,7 @@ clear_cache() {
     snpm)
       [ -n "$SNPM_PACKAGES_DIR" ] && rm -rf "$SNPM_PACKAGES_DIR"/*
       [ -n "$SNPM_METADATA_DIR" ] && rm -rf "$SNPM_METADATA_DIR"/*
+      [ -n "$SNPM_TARBALL_DIR" ] && rm -rf "$SNPM_TARBALL_DIR"/*
       ;;
     pnpm)
       [ -n "$PNPM_STORE_DIR" ] && rm -rf "$PNPM_STORE_DIR"/*
@@ -93,7 +99,7 @@ clear_local() {
   local pm="$1"
   local dir="$2"
   case "$pm" in
-    snpm) rm -rf "$dir/node_modules" "$dir/snpm-lock.yaml" ;;
+    snpm) rm -rf "$dir/node_modules" "$dir/.snpm" "$dir/snpm-lock.yaml" ;;
     pnpm) rm -rf "$dir/node_modules" "$dir/pnpm-lock.yaml" ;;
     bun)  rm -rf "$dir/node_modules" "$dir/bun.lockb" ;;
   esac
@@ -107,7 +113,7 @@ CMDS=()
 for pm in "${MANAGERS[@]}"; do
   case "$pm" in
     snpm)
-      CMDS+=(-n "snpm" "cd $WORK_DIR && rm -rf node_modules snpm-lock.yaml && rm -rf '$SNPM_PACKAGES_DIR'/* '$SNPM_METADATA_DIR'/* && $SNPM_BIN install")
+      CMDS+=(-n "snpm" "cd $WORK_DIR && rm -rf node_modules .snpm snpm-lock.yaml && rm -rf '$SNPM_PACKAGES_DIR'/* '$SNPM_METADATA_DIR'/* '$SNPM_TARBALL_DIR'/* && $SNPM_BIN install")
       ;;
     pnpm)
       CMDS+=(-n "pnpm" "cd $WORK_DIR && rm -rf node_modules pnpm-lock.yaml && rm -rf '$PNPM_STORE_DIR'/* && pnpm install --no-frozen-lockfile")
@@ -132,7 +138,7 @@ echo "━━━ Scenario 2: Warm install (cached store, lockfile present, no nod
 # Prime lockfiles and caches for each manager
 for pm in "${MANAGERS[@]}"; do
   case "$pm" in
-    snpm) (cd "$WORK_DIR" && rm -rf node_modules snpm-lock.yaml && "$SNPM_BIN" install) >/dev/null 2>&1 || true ;;
+    snpm) (cd "$WORK_DIR" && rm -rf node_modules .snpm snpm-lock.yaml && "$SNPM_BIN" install) >/dev/null 2>&1 || true ;;
     pnpm) (cd "$WORK_DIR" && rm -rf node_modules pnpm-lock.yaml && pnpm install --no-frozen-lockfile) >/dev/null 2>&1 || true ;;
     bun)  (cd "$WORK_DIR" && rm -rf node_modules bun.lockb && bun install) >/dev/null 2>&1 || true ;;
   esac
@@ -141,7 +147,11 @@ done
 CMDS=()
 for pm in "${MANAGERS[@]}"; do
   case "$pm" in
-    snpm) CMDS+=(-n "snpm" "cd $WORK_DIR && rm -rf node_modules && $SNPM_BIN install") ;;
+    # snpm's project-local virtual store lives at <root>/.snpm, outside
+    # node_modules. pnpm and bun keep theirs under node_modules, so removing
+    # only node_modules would leave snpm's link farm intact and the three
+    # managers starting from different states.
+    snpm) CMDS+=(-n "snpm" "cd $WORK_DIR && rm -rf node_modules .snpm && $SNPM_BIN install") ;;
     pnpm) CMDS+=(-n "pnpm" "cd $WORK_DIR && rm -rf node_modules && pnpm install --frozen-lockfile") ;;
     bun)  CMDS+=(-n "bun"  "cd $WORK_DIR && rm -rf node_modules && bun install") ;;
   esac

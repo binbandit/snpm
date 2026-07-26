@@ -70,8 +70,13 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Copy fixture
-cp "$SCRIPT_DIR/package.json" "$WORK_DIR/package.json"
+# Each manager installs into its own project directory. Sharing one lets
+# whichever manager ran last leave a node_modules the others have to convert,
+# which reads as a slow "hot" install for everyone but that manager.
+for pm in "${MANAGERS[@]}"; do
+  mkdir -p "$WORK_DIR/$pm"
+  cp "$SCRIPT_DIR/package.json" "$WORK_DIR/$pm/package.json"
+done
 
 RUNS="${BENCH_RUNS:-3}"
 WARMUP="${BENCH_WARMUP:-1}"
@@ -113,13 +118,13 @@ CMDS=()
 for pm in "${MANAGERS[@]}"; do
   case "$pm" in
     snpm)
-      CMDS+=(-n "snpm" "cd $WORK_DIR && rm -rf node_modules .snpm snpm-lock.yaml && rm -rf '$SNPM_PACKAGES_DIR'/* '$SNPM_METADATA_DIR'/* '$SNPM_TARBALL_DIR'/* && $SNPM_BIN install")
+      CMDS+=(-n "snpm" "cd $WORK_DIR/$pm && rm -rf node_modules .snpm snpm-lock.yaml && rm -rf '$SNPM_PACKAGES_DIR'/* '$SNPM_METADATA_DIR'/* '$SNPM_TARBALL_DIR'/* && $SNPM_BIN install")
       ;;
     pnpm)
-      CMDS+=(-n "pnpm" "cd $WORK_DIR && rm -rf node_modules pnpm-lock.yaml && rm -rf '$PNPM_STORE_DIR'/* && pnpm install --no-frozen-lockfile")
+      CMDS+=(-n "pnpm" "cd $WORK_DIR/$pm && rm -rf node_modules pnpm-lock.yaml && rm -rf '$PNPM_STORE_DIR'/* && pnpm install --no-frozen-lockfile")
       ;;
     bun)
-      CMDS+=(-n "bun" "cd $WORK_DIR && rm -rf node_modules bun.lockb && rm -rf '$BUN_CACHE_DIR'/* && bun install")
+      CMDS+=(-n "bun" "cd $WORK_DIR/$pm && rm -rf node_modules bun.lockb && rm -rf '$BUN_CACHE_DIR'/* && bun install")
       ;;
   esac
 done
@@ -138,9 +143,9 @@ echo "━━━ Scenario 2: Warm install (cached store, lockfile present, no nod
 # Prime lockfiles and caches for each manager
 for pm in "${MANAGERS[@]}"; do
   case "$pm" in
-    snpm) (cd "$WORK_DIR" && rm -rf node_modules .snpm snpm-lock.yaml && "$SNPM_BIN" install) >/dev/null 2>&1 || true ;;
-    pnpm) (cd "$WORK_DIR" && rm -rf node_modules pnpm-lock.yaml && pnpm install --no-frozen-lockfile) >/dev/null 2>&1 || true ;;
-    bun)  (cd "$WORK_DIR" && rm -rf node_modules bun.lockb && bun install) >/dev/null 2>&1 || true ;;
+    snpm) (cd "$WORK_DIR/$pm" && rm -rf node_modules .snpm snpm-lock.yaml && "$SNPM_BIN" install) >/dev/null 2>&1 || true ;;
+    pnpm) (cd "$WORK_DIR/$pm" && rm -rf node_modules pnpm-lock.yaml && pnpm install --no-frozen-lockfile) >/dev/null 2>&1 || true ;;
+    bun)  (cd "$WORK_DIR/$pm" && rm -rf node_modules bun.lockb && bun install) >/dev/null 2>&1 || true ;;
   esac
 done
 
@@ -151,9 +156,9 @@ for pm in "${MANAGERS[@]}"; do
     # node_modules. pnpm and bun keep theirs under node_modules, so removing
     # only node_modules would leave snpm's link farm intact and the three
     # managers starting from different states.
-    snpm) CMDS+=(-n "snpm" "cd $WORK_DIR && rm -rf node_modules .snpm && $SNPM_BIN install") ;;
-    pnpm) CMDS+=(-n "pnpm" "cd $WORK_DIR && rm -rf node_modules && pnpm install --frozen-lockfile") ;;
-    bun)  CMDS+=(-n "bun"  "cd $WORK_DIR && rm -rf node_modules && bun install") ;;
+    snpm) CMDS+=(-n "snpm" "cd $WORK_DIR/$pm && rm -rf node_modules .snpm && $SNPM_BIN install") ;;
+    pnpm) CMDS+=(-n "pnpm" "cd $WORK_DIR/$pm && rm -rf node_modules && pnpm install --frozen-lockfile") ;;
+    bun)  CMDS+=(-n "bun"  "cd $WORK_DIR/$pm && rm -rf node_modules && bun install") ;;
   esac
 done
 
@@ -171,18 +176,18 @@ echo "━━━ Scenario 3: Hot install (no-op, everything up to date) ━━━
 # Ensure node_modules + lockfile exist for each
 for pm in "${MANAGERS[@]}"; do
   case "$pm" in
-    snpm) (cd "$WORK_DIR" && "$SNPM_BIN" install) >/dev/null 2>&1 || true ;;
-    pnpm) (cd "$WORK_DIR" && pnpm install --frozen-lockfile) >/dev/null 2>&1 || true ;;
-    bun)  (cd "$WORK_DIR" && bun install) >/dev/null 2>&1 || true ;;
+    snpm) (cd "$WORK_DIR/$pm" && "$SNPM_BIN" install) >/dev/null 2>&1 || true ;;
+    pnpm) (cd "$WORK_DIR/$pm" && pnpm install --frozen-lockfile) >/dev/null 2>&1 || true ;;
+    bun)  (cd "$WORK_DIR/$pm" && bun install) >/dev/null 2>&1 || true ;;
   esac
 done
 
 CMDS=()
 for pm in "${MANAGERS[@]}"; do
   case "$pm" in
-    snpm) CMDS+=(-n "snpm" "cd $WORK_DIR && $SNPM_BIN install") ;;
-    pnpm) CMDS+=(-n "pnpm" "cd $WORK_DIR && pnpm install --frozen-lockfile") ;;
-    bun)  CMDS+=(-n "bun"  "cd $WORK_DIR && bun install") ;;
+    snpm) CMDS+=(-n "snpm" "cd $WORK_DIR/$pm && $SNPM_BIN install") ;;
+    pnpm) CMDS+=(-n "pnpm" "cd $WORK_DIR/$pm && pnpm install --frozen-lockfile") ;;
+    bun)  CMDS+=(-n "bun"  "cd $WORK_DIR/$pm && bun install") ;;
   esac
 done
 

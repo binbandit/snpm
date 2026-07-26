@@ -18,6 +18,7 @@ use super::linking::{
 };
 use super::patches::apply_workspace_patches;
 use super::resolution::write_workspace_integrity;
+use crate::linker::write_modules_yaml;
 
 pub(super) fn finalize_workspace_install(
     config: &SnpmConfig,
@@ -62,8 +63,21 @@ pub(super) fn finalize_workspace_install(
     let workspace_integrity = build_workspace_integrity_state(workspace, graph)?;
     write_workspace_integrity(&workspace.root, &workspace_integrity)?;
     write_project_integrity_files(workspace, &workspace_integrity)?;
+    write_modules_yaml_files(config, workspace)?;
 
     Ok(blocked_scripts)
+}
+
+/// The workspace root is where tools look first, but a project opened on its
+/// own is its own root, so every project gets the file.
+fn write_modules_yaml_files(config: &SnpmConfig, workspace: &Workspace) -> Result<()> {
+    write_modules_yaml(config, &workspace.root.join("node_modules"))?;
+
+    for project in &workspace.projects {
+        write_modules_yaml(config, &project.root.join("node_modules"))?;
+    }
+
+    Ok(())
 }
 
 fn run_workspace_scripts(config: &SnpmConfig, workspace: &Workspace) -> Result<Vec<String>> {

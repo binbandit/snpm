@@ -54,6 +54,7 @@ pub(super) fn finalize_install(
         None => build_project_integrity_state(project, graph)?,
     };
     write_integrity_file(project, &integrity_state)?;
+    linker::write_modules_yaml(config, &project.root.join("node_modules"))?;
 
     console::verbose(&format!(
         "linking completed in {:.3}s",

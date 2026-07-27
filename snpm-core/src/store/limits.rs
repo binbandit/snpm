@@ -27,14 +27,33 @@ pub(super) fn download_semaphore() -> &'static Semaphore {
 
 /// Limits concurrent disk-bound operations (dir prep + tarball extraction) to
 /// prevent I/O thrashing and excessive blocking-thread-pool growth.
+///
+/// The useful limit is a property of the filesystem, not the CPU: extracting
+/// snpm's own benchmark fixture on APFS costs 1.41 s at 8 threads and 1.69 s
+/// at 32, because the work is file creation rather than decompression. The
+/// default still tracks core count for lack of a better portable signal, so
+/// `SNPM_EXTRACTION_CONCURRENCY` exists to tune it per filesystem.
 pub(super) fn extraction_semaphore() -> &'static Semaphore {
     static SEM: OnceLock<Semaphore> = OnceLock::new();
     SEM.get_or_init(|| {
+        if let Some(override_limit) = read_concurrency_override("SNPM_EXTRACTION_CONCURRENCY") {
+            return Semaphore::new(override_limit);
+        }
+
         let cpus = std::thread::available_parallelism()
             .map(|parallelism| parallelism.get())
             .unwrap_or(8);
         Semaphore::new(extraction_concurrency_limit(cpus))
     })
+}
+
+fn read_concurrency_override(key: &str) -> Option<usize> {
+    std::env::var(key)
+        .ok()?
+        .trim()
+        .parse()
+        .ok()
+        .filter(|n| *n > 0)
 }
 
 pub(crate) fn registry_task_concurrency(config: &SnpmConfig) -> usize {
@@ -73,6 +92,10 @@ pub(crate) async fn acquire_store_task_permit(
 }
 
 pub(super) fn download_concurrency() -> usize {
+    if let Some(override_limit) = read_concurrency_override("SNPM_DOWNLOAD_CONCURRENCY") {
+        return override_limit;
+    }
+
     descriptor_limited_concurrency(
         DEFAULT_DOWNLOAD_CONCURRENCY,
         1,
@@ -195,6 +218,27 @@ mod tests {
             20
         );
         assert_eq!(descriptor_limited_concurrency(128, 1, 64, Some(256), 4), 40);
+    }
+
+    #[test]
+    fn concurrency_override_rejects_junk_and_zero() {
+        use super::read_concurrency_override;
+
+        let key = "SNPM_TEST_CONCURRENCY_OVERRIDE";
+        for (value, expected) in [
+            ("12", Some(12)),
+            ("  12  ", Some(12)),
+            ("0", None),
+            ("-1", None),
+            ("many", None),
+            ("", None),
+        ] {
+            unsafe { std::env::set_var(key, value) };
+            assert_eq!(read_concurrency_override(key), expected, "value {value:?}");
+        }
+
+        unsafe { std::env::remove_var(key) };
+        assert_eq!(read_concurrency_override(key), None);
     }
 
     #[test]

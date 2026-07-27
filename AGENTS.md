@@ -155,6 +155,8 @@ Environment keys currently in use:
 - `SNPM_STRICT_PEERS`
 - `SNPM_FROZEN_LOCKFILE`
 - `SNPM_REGISTRY_CONCURRENCY`
+- `SNPM_EXTRACTION_CONCURRENCY` (concurrent tarball extractions; the useful value is a property of the filesystem, so the core-count default is a guess on anything unlike a local SSD)
+- `SNPM_DOWNLOAD_CONCURRENCY` (concurrent tarball downloads; registries throttle above ~32)
 - `SNPM_VERBOSE`
 - `SNPM_LOG_FILE`
 - `SNPM_NODE_AUTO` (set to `0`/`false`/`off` to disable Node auto-switch in `run`/`exec`/lifecycle scripts)
@@ -193,6 +195,50 @@ Auth persistence is written to:
 - `store status/path/prune` expose cache health and cleanup hooks.
 - `snpm-switch` is a separate binary intended for pin-aware launcher behavior and is not the primary CLI path for package operations.
 - `snpm node` manages Node.js versions (downloads from `nodejs.org/dist`, verifies SHASUMS256.txt) and pins via `.node-version`, `.nvmrc`, or `engines.node` (exact versions, partials like `20`, and ranges all match installed versions). `snpm run`/`snpm exec` prepend the matching Node `bin/` directory to `PATH` automatically and download a missing pinned version on demand; `SNPM_NODE_AUTO_INSTALL=0` makes an unsatisfied pin a hard error instead. Lifecycle scripts use the offline pin lookup only. The release-index cache is served stale when the network is down. `snpm node env --shell <sh>` emits a hook for interactive `cd` auto-switching.
+
+## Install Performance
+
+Run `just bench` before and after any install-path change. The suite gives each
+manager its own project directory, clears the tarball blob cache and `.snpm`
+alongside `node_modules`, and puts teardown in hyperfine `--prepare` so it times
+the install rather than the `rm -rf`. Getting any of those wrong flatters or
+penalises snpm by more than most optimisations are worth.
+
+Where a cold install goes, measured on the benchmark fixture (288 packages,
+74.6 MB compressed, 305.6 MB and 18,383 files extracted) on APFS:
+
+| phase | cost |
+| --- | --- |
+| extract into `packages/` | ~1480 ms |
+| network + blob write (overlapped) | ~634 ms |
+| materialize into `virtual-store/` | ~257 ms |
+| link `node_modules` | ~221 ms |
+
+Isolate a phase by clearing only part of the state: clearing `node_modules` and
+`.snpm` measures linking, additionally clearing `virtual-store` adds
+materialization, and additionally clearing `packages/` and the tarball cache
+gives a true cold install.
+
+Extraction is at the filesystem's floor — the same 288 tarballs cost ~1487 ms to
+unpack with the best thread count achievable outside snpm. It is bound by file
+creation, not decompression, so the following were measured and rejected:
+
+- **libdeflate instead of flate2/zlib-rs** — 1.58x faster at raw gunzip, but
+  gunzip is only 0.32 s of CPU across the whole fixture and it is already spread
+  over every extraction thread.
+- **Tuning extraction concurrency** (4 through 64) — flat end to end, because
+  extraction overlaps with downloads and the cap rarely binds.
+- **Raising the file-descriptor limit** — a 256-descriptor limit costs nothing;
+  the CDN is slower at 64 parallel downloads than at 16.
+- **Streaming download into extraction** — the per-package overlap is worth
+  ~0.3 s on the largest package only, below run-to-run noise.
+- **Skipping mtime/permission syscalls** — 2-5%, and it changes file metadata
+  that build tools may observe.
+
+The remaining gap to bun on cold install is close to the cost of the isolated
+layout itself (materialize + link), which bun's default hoisted `node_modules`
+does not pay. Warm and hot installs, where that work is already done, are where
+the layout pays for itself.
 
 ## Code Style / Operating Notes
 

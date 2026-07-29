@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [2026.7.3-r.1] - 2026-07-03
+## [2026.7.29] - 2026-07-29
 
 ### <!-- 0 -->🚀 Features
 
@@ -58,6 +58,8 @@ All notable changes to this project will be documented in this file.
 - *(lifecycle)* Add remote side-effects cache (S3/HTTP backend) ([2b92e47](https://github.com/binbandit/snpm/commit/2b92e47c17c8cdf7092c0467694c4d71f0a0facc))
 - Real global installs, peer-aware virtual store, node_modules convergence, and a working install fast path (#3) ([abe8770](https://github.com/binbandit/snpm/commit/abe8770b37f5336ce4bac1554d35c6c111d41fad))
 - Npm-compat polish — publish-safe workspace specs, save-exact/prefix, outdated/upgrade latest, overrides, ci, and hardening (#4) ([65262d7](https://github.com/binbandit/snpm/commit/65262d7e1055bc95998edf576c1857ba97c31640))
+- *(linker)* Write node_modules/.modules.yaml so tools can find the store ([26527ca](https://github.com/binbandit/snpm/commit/26527caa41465531cc2410b87d6f9095ba9cd8fa))
+- *(store)* Allow tuning extraction and download concurrency ([86b84a1](https://github.com/binbandit/snpm/commit/86b84a1d7b5ebe7aec96da2bd7c60adac411b552))
 
 ### <!-- 1 -->🐛 Bug Fixes
 
@@ -133,6 +135,9 @@ All notable changes to this project will be documented in this file.
 - *(linker)* Don't trust has_bin=false from yarn lockfile imports ([5f291fe](https://github.com/binbandit/snpm/commit/5f291fe463dc846f8db5458c2881ee7abdf76caa))
 - *(lifecycle)* Order postinstall scripts topologically by deps ([e2b4d21](https://github.com/binbandit/snpm/commit/e2b4d214ebdba90fa95c270fd060539402beb66a))
 - *(lifecycle)* Expose sibling-dep .bin/ on PATH for virtual-store scripts ([15b46ba](https://github.com/binbandit/snpm/commit/15b46ba3a176b4934cbeee6dff19fe4612b73c3c))
+- *(benchmarks)* Make cold and warm scenarios measure what they claim ([dbf6dde](https://github.com/binbandit/snpm/commit/dbf6ddedfabc2843b854f6a9af01e1952a9d6785))
+- *(benchmarks)* Give each package manager its own project directory ([631487c](https://github.com/binbandit/snpm/commit/631487ca948c727310d179f7e479f1cd634fbc7e))
+- *(benchmarks)* Time the install, not the teardown ([90af8e7](https://github.com/binbandit/snpm/commit/90af8e770ec90c4c0442bcfca78832e3632db076))
 
 ### <!-- 2 -->♻️ Refactor
 
@@ -177,6 +182,7 @@ All notable changes to this project will be documented in this file.
 - *(site)* Add pages for publishing, patch, audit, store, and node ([f6357e2](https://github.com/binbandit/snpm/commit/f6357e221263ed7bb40070834eaf6354d1b38128))
 - *(site)* Refresh landing page UI and bump version chips ([9775d4f](https://github.com/binbandit/snpm/commit/9775d4fb8c0948175e8330fdeb94691af18aa32d))
 - Point package metadata at snpm.io ([9b70931](https://github.com/binbandit/snpm/commit/9b70931b52a4bc8d5aa2b26efc49949fa2b9cb69))
+- Record .modules.yaml and why vite stays project-local ([21e71b2](https://github.com/binbandit/snpm/commit/21e71b214d144f9f5770c43ab52b7242a1230b73))
 
 ### <!-- 4 -->⚡ Performance
 
@@ -451,7 +457,9 @@ All notable changes to this project will be documented in this file.
 - *(release)* Merge 2026.7.2 release [skip ci] ([070e824](https://github.com/binbandit/snpm/commit/070e8246ea0e0adce15a8b5ef2bf645c135a7462))
 - *(release)* Bump version to 2026.7.3 [skip ci] ([ba85588](https://github.com/binbandit/snpm/commit/ba855883842e6dc6de12762ad2e8dfabee4881e5))
 - *(release)* Merge 2026.7.3 release [skip ci] ([0ac614a](https://github.com/binbandit/snpm/commit/0ac614afe6000990135ef872bff561a9406fd4e3))
-- *(release)* Bump version to 2026.7.3-r.1 [skip ci] ([d6c8057](https://github.com/binbandit/snpm/commit/d6c80577eff90f5f1ac4a04261cf28db2e2b1125))
+- *(release)* Bump version to 2026.7.3-r.1 [skip ci] ([8ca29ca](https://github.com/binbandit/snpm/commit/8ca29ca6c71a5a87c79253c9996f8c17e972fcc5))
+- *(release)* Merge 2026.7.3-r.1 release [skip ci] ([0008f39](https://github.com/binbandit/snpm/commit/0008f39379547b1a72b599d3dce766ff8915040a))
+- *(release)* Bump version to 2026.7.29 [skip ci] ([a880cab](https://github.com/binbandit/snpm/commit/a880cabda57e87b2ca31ab7b1be9f839274526aa))
 
 ## [2025.12.24] - 2025-12-24
 

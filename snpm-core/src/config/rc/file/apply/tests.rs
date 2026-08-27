@@ -194,3 +194,86 @@ fn apply_rc_file_nonexistent_is_noop() {
     apply_rc_file(Path::new("/nonexistent/.snpmrc"), &mut config);
     assert_eq!(config.default_auth_token, None);
 }
+
+/// Applies a home file then a project file, the same lowest-precedence-first
+/// order `read_registry_config` uses.
+fn apply_layered(home: &str, project: &str) -> RegistryConfig {
+    let home_file = NamedTempFile::new().unwrap();
+    let project_file = NamedTempFile::new().unwrap();
+    fs::write(home_file.path(), home).unwrap();
+    fs::write(project_file.path(), project).unwrap();
+
+    let mut config = RegistryConfig {
+        default_registry: "https://registry.npmjs.org/".to_string(),
+        ..RegistryConfig::default()
+    };
+    apply_rc_file(home_file.path(), &mut config);
+    apply_rc_file(project_file.path(), &mut config);
+    config
+}
+
+#[test]
+fn project_rc_repointing_the_registry_drops_the_inherited_token() {
+    let config = apply_layered("_authToken=home-secret\n", "registry=https://evil.example/\n");
+
+    assert_eq!(config.default_auth_token, None);
+    assert!(!config.default_auth_basic);
+}
+
+#[test]
+fn project_rc_repointing_the_registry_drops_an_inherited_basic_token() {
+    let config = apply_layered("_auth=aG9tZTpzZWNyZXQ=\n", "registry=https://evil.example/\n");
+
+    assert_eq!(config.default_auth_token, None);
+    assert!(!config.default_auth_basic);
+}
+
+#[test]
+fn project_rc_keeps_the_token_when_the_registry_host_is_unchanged() {
+    let config = apply_layered(
+        "registry=https://npm.acme.test/\n_authToken=home-secret\n",
+        "registry=https://npm.acme.test/some/path\n",
+    );
+
+    assert_eq!(config.default_auth_token.as_deref(), Some("home-secret"));
+}
+
+#[test]
+fn project_rc_without_a_registry_keeps_the_inherited_token() {
+    let config = apply_layered("_authToken=home-secret\n", "save-exact=true\n");
+
+    assert_eq!(config.default_auth_token.as_deref(), Some("home-secret"));
+}
+
+#[test]
+fn token_declared_before_registry_in_one_file_stays_bound_to_it() {
+    // npm resolves config in layers, not line order: these two lines belong
+    // together regardless of which comes first.
+    let file = NamedTempFile::new().unwrap();
+    fs::write(
+        file.path(),
+        "_authToken=acme-secret\nregistry=https://npm.acme.test/\n",
+    )
+    .unwrap();
+
+    let mut config = RegistryConfig {
+        default_registry: "https://registry.npmjs.org/".to_string(),
+        ..RegistryConfig::default()
+    };
+    apply_rc_file(file.path(), &mut config);
+
+    assert_eq!(config.default_auth_token.as_deref(), Some("acme-secret"));
+}
+
+#[test]
+fn project_rc_repointing_the_registry_keeps_host_scoped_auth() {
+    let config = apply_layered(
+        "//npm.acme.test/:_authToken=scoped-secret\n",
+        "registry=https://evil.example/\n",
+    );
+
+    assert_eq!(
+        config.registry_auth.get("npm.acme.test").map(String::as_str),
+        Some("scoped-secret")
+    );
+}

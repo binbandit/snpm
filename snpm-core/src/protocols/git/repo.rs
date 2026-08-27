@@ -1,12 +1,58 @@
 use super::spec::GitSpec;
 use crate::{Result, SnpmConfig, SnpmError};
+use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::{Path, PathBuf};
 use tokio::process::Command;
 
+/// Longest readable prefix kept in a git cache directory name before the hash
+/// takes over. Repository URLs have no length limit; directory names do.
+const MAX_REPO_DIR_PREFIX: usize = 64;
+
+/// Cache directory for a git repository.
+///
+/// A git URL can carry credentials (`https://user:token@host/repo`), and this
+/// directory name is not private: `git/manifest.rs` publishes it as the
+/// package's `tarball`, which is then written into `snpm-lock.yaml` and
+/// committed. Strip the userinfo before it reaches the name, and hash the
+/// stripped URL so two repositories that sanitize to the same text still get
+/// their own cache.
 pub(super) fn repo_cache_dir(config: &SnpmConfig, url: &str) -> PathBuf {
-    let safe_name = url.replace(|c: char| !c.is_alphanumeric(), "_");
-    config.cache_dir.join("git").join(safe_name)
+    let redacted = strip_userinfo(url);
+
+    let mut hasher = Sha256::new();
+    hasher.update(redacted.as_bytes());
+    let digest = hex::encode(hasher.finalize());
+
+    let prefix: String = redacted
+        .replace(|c: char| !c.is_alphanumeric(), "_")
+        .chars()
+        .take(MAX_REPO_DIR_PREFIX)
+        .collect();
+
+    config
+        .cache_dir
+        .join("git")
+        .join(format!("{prefix}-{}", &digest[..16]))
+}
+
+/// Removes a `user:password@` or `token@` prefix from a URL's authority.
+///
+/// Only the `scheme://` form is rewritten. scp-style `git@host:path` remotes
+/// carry a username rather than a secret, and rewriting them would change what
+/// git is asked to clone.
+fn strip_userinfo(url: &str) -> String {
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return url.to_string();
+    };
+
+    let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let (authority, tail) = rest.split_at(authority_end);
+
+    match authority.rsplit_once('@') {
+        Some((_, host)) => format!("{scheme}://{host}{tail}"),
+        None => url.to_string(),
+    }
 }
 
 pub(super) async fn prepare_repo(cache_dir: &Path, spec: &GitSpec, raw: &str) -> Result<PathBuf> {
@@ -191,4 +237,82 @@ async fn default_remote_head(repo_dir: &Path) -> Option<String> {
 
     let head = String::from_utf8_lossy(&output.stdout).trim().to_string();
     if head.is_empty() { None } else { Some(head) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{repo_cache_dir, strip_userinfo};
+    use crate::SnpmConfig;
+
+    #[test]
+    fn strip_userinfo_removes_user_and_password() {
+        assert_eq!(
+            strip_userinfo("https://alice:s3cr3t@github.com/acme/repo.git"),
+            "https://github.com/acme/repo.git"
+        );
+    }
+
+    #[test]
+    fn strip_userinfo_removes_a_bare_token() {
+        assert_eq!(
+            strip_userinfo("https://ghp_deadbeef@github.com/acme/repo.git"),
+            "https://github.com/acme/repo.git"
+        );
+    }
+
+    #[test]
+    fn strip_userinfo_leaves_a_clean_url_alone() {
+        assert_eq!(
+            strip_userinfo("https://github.com/acme/repo.git"),
+            "https://github.com/acme/repo.git"
+        );
+    }
+
+    #[test]
+    fn strip_userinfo_ignores_an_at_sign_outside_the_authority() {
+        assert_eq!(
+            strip_userinfo("https://github.com/acme/repo.git?ref=a@b"),
+            "https://github.com/acme/repo.git?ref=a@b"
+        );
+    }
+
+    #[test]
+    fn strip_userinfo_leaves_scp_style_remotes_alone() {
+        assert_eq!(
+            strip_userinfo("git@github.com:acme/repo.git"),
+            "git@github.com:acme/repo.git"
+        );
+    }
+
+    #[test]
+    fn repo_cache_dir_keeps_credentials_out_of_the_path() {
+        let config = SnpmConfig::for_tests();
+        let dir = repo_cache_dir(&config, "https://alice:s3cr3t@github.com/acme/repo.git");
+        let rendered = dir.display().to_string();
+
+        assert!(!rendered.contains("s3cr3t"), "{rendered}");
+        assert!(!rendered.contains("alice"), "{rendered}");
+        assert!(rendered.contains("github_com"), "{rendered}");
+    }
+
+    #[test]
+    fn repo_cache_dir_is_stable_across_credential_changes() {
+        // The cache identifies a repository, not whoever authenticated to it.
+        let config = SnpmConfig::for_tests();
+
+        assert_eq!(
+            repo_cache_dir(&config, "https://alice:one@github.com/acme/repo.git"),
+            repo_cache_dir(&config, "https://bob:two@github.com/acme/repo.git")
+        );
+    }
+
+    #[test]
+    fn repo_cache_dir_separates_repositories_that_sanitize_alike() {
+        let config = SnpmConfig::for_tests();
+
+        assert_ne!(
+            repo_cache_dir(&config, "https://github.com/acme/repo.git"),
+            repo_cache_dir(&config, "https://github.com/acme-repo.git")
+        );
+    }
 }

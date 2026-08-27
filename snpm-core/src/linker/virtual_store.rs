@@ -718,9 +718,57 @@ pub(crate) fn link_selected_virtual_dependencies(
     Ok(())
 }
 
+/// Longest `<name>@<version>` segment emitted before the tail is folded into a
+/// hash. Well under the 255-byte limit mainstream filesystems enforce, leaving
+/// room for the `-<peer hash>` suffix and the `node_modules/<name>` path nested
+/// underneath it.
+const MAX_VIRTUAL_SEGMENT_LEN: usize = 120;
+
+/// Builds the `<name>@<version>` directory segment for a virtual store entry.
+///
+/// Both halves arrive from the resolved graph, and on a lockfile import that is
+/// text lifted straight out of a YAML file rather than validated semver - a
+/// version holding a path separator would otherwise escape the store. Scoped
+/// names keep their ordinary `@scope+pkg` spelling so the common layout is
+/// unchanged; anything that has to be rewritten, or is simply too long, carries
+/// a hash of the true identity so two packages cannot collapse into one
+/// directory.
+pub(crate) fn virtual_store_segment(id: &PackageId) -> String {
+    let segment = format!("{}@{}", id.name.replace('/', "+"), id.version);
+
+    if segment.len() <= MAX_VIRTUAL_SEGMENT_LEN && segment.chars().all(is_safe_segment_char) {
+        return segment;
+    }
+
+    let mut hasher = Sha256::new();
+    hash_package_id(&mut hasher, id);
+    let digest = short_hash(&hasher.finalize());
+
+    let head: String = segment
+        .chars()
+        .map(|character| {
+            if is_safe_segment_char(character) {
+                character
+            } else {
+                '_'
+            }
+        })
+        .take(MAX_VIRTUAL_SEGMENT_LEN)
+        .collect();
+
+    format!("{head}-{digest}")
+}
+
+fn is_safe_segment_char(character: char) -> bool {
+    !character.is_control()
+        && !matches!(
+            character,
+            '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|'
+        )
+}
+
 fn virtual_id_dir(virtual_store_dir: &Path, id: &PackageId) -> PathBuf {
-    let safe_name = id.name.replace('/', "+");
-    virtual_store_dir.join(format!("{}@{}", safe_name, id.version))
+    virtual_store_dir.join(virtual_store_segment(id))
 }
 
 fn hashed_virtual_id_dir(
@@ -728,10 +776,10 @@ fn hashed_virtual_id_dir(
     id: &PackageId,
     entry_hashes: Option<&BTreeMap<PackageId, String>>,
 ) -> PathBuf {
-    let safe_name = id.name.replace('/', "+");
+    let segment = virtual_store_segment(id);
     match entry_hashes.and_then(|hashes| hashes.get(id)) {
-        Some(hash) => virtual_store_dir.join(format!("{}@{}-{}", safe_name, id.version, hash)),
-        None => virtual_id_dir(virtual_store_dir, id),
+        Some(hash) => virtual_store_dir.join(format!("{segment}-{hash}")),
+        None => virtual_store_dir.join(segment),
     }
 }
 
@@ -1016,9 +1064,9 @@ fn dependency_state_path(package_location: &Path, package_name: &str) -> Option<
 #[cfg(test)]
 mod tests {
     use super::{
-        dependency_state_hash, dependency_state_matches, dependency_state_path,
-        link_virtual_dependencies, local_global_virtual_store_package_ids, populate_virtual_store,
-        resolve_unique_peers,
+        MAX_VIRTUAL_SEGMENT_LEN, dependency_state_hash, dependency_state_matches,
+        dependency_state_path, link_virtual_dependencies, local_global_virtual_store_package_ids,
+        populate_virtual_store, resolve_unique_peers, virtual_store_segment,
     };
     use crate::Project;
     use crate::Workspace;
@@ -1680,5 +1728,63 @@ mod tests {
             &root_id.name,
             &dependency_hash
         ));
+    }
+
+    fn id(name: &str, version: &str) -> PackageId {
+        PackageId {
+            name: name.to_string(),
+            version: version.to_string(),
+        }
+    }
+
+    #[test]
+    fn virtual_store_segment_keeps_the_ordinary_scoped_spelling() {
+        assert_eq!(virtual_store_segment(&id("lodash", "4.17.21")), "lodash@4.17.21");
+        assert_eq!(
+            virtual_store_segment(&id("@types/node", "20.1.0")),
+            "@types+node@20.1.0"
+        );
+    }
+
+    #[test]
+    fn virtual_store_segment_contains_a_traversing_version() {
+        // A crafted lockfile can put anything in the version position.
+        let segment = virtual_store_segment(&id("evil", "../../../../etc"));
+
+        assert!(!segment.contains('/'), "{segment}");
+        assert!(!segment.contains('\\'), "{segment}");
+        assert!(segment.starts_with("evil@"), "{segment}");
+    }
+
+    #[test]
+    fn virtual_store_segment_contains_a_traversing_name() {
+        let segment = virtual_store_segment(&id("../../escape", "1.0.0"));
+
+        assert!(!segment.contains('/'), "{segment}");
+        assert!(!segment.contains('\\'), "{segment}");
+    }
+
+    #[test]
+    fn virtual_store_segment_bounds_an_overlong_identity() {
+        let segment = virtual_store_segment(&id(&"a".repeat(400), "1.0.0"));
+
+        assert!(segment.len() <= MAX_VIRTUAL_SEGMENT_LEN + 17, "{}", segment.len());
+    }
+
+    #[test]
+    fn virtual_store_segment_keeps_rewritten_identities_distinct() {
+        // Both sanitize to the same visible text; the hash has to separate them.
+        let first = virtual_store_segment(&id("pkg", "1.0.0/../a"));
+        let second = virtual_store_segment(&id("pkg", "1.0.0\\..\\a"));
+
+        assert_ne!(first, second);
+    }
+
+    #[test]
+    fn virtual_store_segment_strips_control_characters() {
+        let segment = virtual_store_segment(&id("pkg", "1.0.0\r\n"));
+
+        assert!(!segment.contains('\r'), "{segment}");
+        assert!(!segment.contains('\n'), "{segment}");
     }
 }

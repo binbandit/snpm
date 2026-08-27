@@ -1,6 +1,7 @@
 use crate::config::HoistingMode;
 use crate::linker::fs::package_node_modules;
 use crate::linker::hoist::effective_hoisting;
+use crate::linker::virtual_store_segment;
 use crate::operations::install::workspace::is_local_workspace_dependency;
 use crate::resolve::{PackageId, ResolutionGraph};
 use crate::store::PACKAGE_METADATA_FILE;
@@ -655,9 +656,8 @@ fn hoisting_label(mode: HoistingMode) -> &'static str {
 }
 
 fn virtual_package_location(virtual_store_dir: &Path, id: &PackageId) -> PathBuf {
-    let safe_name = id.name.replace('/', "+");
     virtual_store_dir
-        .join(format!("{}@{}", safe_name, id.version))
+        .join(virtual_store_segment(id))
         .join("node_modules")
         .join(&id.name)
 }

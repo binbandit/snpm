@@ -1,4 +1,5 @@
 use crate::Result;
+use crate::linker::virtual_store_segment;
 use crate::resolve::{PackageId, ResolutionGraph};
 use crate::store::PACKAGE_METADATA_FILE;
 
@@ -20,8 +21,7 @@ pub(in crate::operations::install::workspace) fn rebuild_virtual_store_paths(
 }
 
 pub(super) fn virtual_id_dir(virtual_store_dir: &Path, id: &PackageId) -> PathBuf {
-    let safe_name = id.name.replace('/', "+");
-    virtual_store_dir.join(format!("{}@{}", safe_name, id.version))
+    virtual_store_dir.join(virtual_store_segment(id))
 }
 
 pub(super) fn virtual_package_location(virtual_store_dir: &Path, id: &PackageId) -> PathBuf {

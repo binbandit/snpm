@@ -3,13 +3,16 @@ use crate::console;
 use crate::resolve::types::ResolvedPackage;
 use crate::{Result, SnpmConfig, SnpmError};
 
-use std::fs;
 use std::path::PathBuf;
 use std::time::Instant;
 
 use super::filesystem::{package_root_dir, sanitize_name};
 use super::local::materialize_local_package;
 use super::remote::materialize_remote_package;
+use super::provenance::{
+    StoreEntry, backfill_marker_integrity, classify_store_entry, conflict_error,
+    write_complete_marker,
+};
 use super::{PACKAGE_METADATA_FILE, persist_package_metadata};
 
 /// Ensure a package is in the store (Online mode).
@@ -30,9 +33,19 @@ pub async fn ensure_package_with_offline(
 ) -> Result<PathBuf> {
     let start = Instant::now();
     let package_dir = package_dir(config, package);
-    let marker = package_dir.join(".snpm_complete");
+    let integrity = package.integrity.as_deref();
 
-    if marker.is_file() {
+    match classify_store_entry(&package_dir, integrity) {
+        StoreEntry::Conflicting { recorded, expected } => {
+            return Err(conflict_error(
+                &package.id.name,
+                &package.id.version,
+                &recorded,
+                &expected,
+            ));
+        }
+        StoreEntry::Usable => {
+        backfill_marker_integrity(&package_dir, integrity);
         let root = package_root_dir(&package_dir);
         if let Err(error) = backfill_package_metadata(&package_dir, &root) {
             console::verbose(&format!(
@@ -47,6 +60,8 @@ pub async fn ensure_package_with_offline(
             root.display()
         ));
         return Ok(root);
+        }
+        StoreEntry::Absent => {}
     }
 
     if matches!(offline_mode, OfflineMode::Offline) {
@@ -66,10 +81,7 @@ pub async fn ensure_package_with_offline(
         materialize_remote_package(config, package, client, &package_dir).await?;
     }
 
-    fs::write(&marker, []).map_err(|source| SnpmError::WriteFile {
-        path: marker.clone(),
-        source,
-    })?;
+    write_complete_marker(&package_dir, integrity)?;
 
     let root = package_root_dir(&package_dir);
     if let Err(error) = persist_package_metadata(&package_dir, &root) {

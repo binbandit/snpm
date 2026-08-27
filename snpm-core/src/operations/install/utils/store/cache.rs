@@ -42,16 +42,22 @@ fn cache_lookup(
 ) {
     let name_dir = package.id.name.replace('/', "_");
     let package_directory = base.join(&name_dir).join(&package.id.version);
-    let marker = package_directory.join(".snpm_complete");
 
-    if marker.is_file()
+    // A conflicting entry is reported as a miss so the one error path in
+    // `ensure_package` explains it, rather than duplicating the message here.
+    let usable = matches!(
+        crate::store::classify_store_entry(&package_directory, package.integrity.as_deref()),
+        crate::store::StoreEntry::Usable
+    );
+
+    if usable
         && let Some(root) = store_index.and_then(|index| index.resolve_root(base, &package.id))
         && cached_root_ready(&root)
     {
         return (Some((package.id.clone(), root)), None);
     }
 
-    if marker.is_file() {
+    if usable {
         let root = crate::store::package_root_dir(&package_directory);
         (Some((package.id.clone(), root)), None)
     } else {

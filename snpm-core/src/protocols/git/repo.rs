@@ -36,21 +36,23 @@ pub(super) fn repo_cache_dir(config: &SnpmConfig, url: &str) -> PathBuf {
         .join(format!("{prefix}-{}", &digest[..16]))
 }
 
-/// Removes a `user:password@` or `token@` prefix from a URL's authority.
+/// Removes any `user@` or `user:password@` prefix from a URL's authority.
 ///
-/// Only the `scheme://` form is rewritten. scp-style `git@host:path` remotes
-/// carry a username rather than a secret, and rewriting them would change what
-/// git is asked to clone.
+/// Covers both `scheme://user:token@host/path` and scp-style `user:token@host:path`,
+/// which a dependency spec may use either of. The result only ever becomes a
+/// directory name, so dropping a harmless username along with a secret one
+/// costs nothing and keeps the rule simple.
 fn strip_userinfo(url: &str) -> String {
-    let Some((scheme, rest)) = url.split_once("://") else {
-        return url.to_string();
+    let (scheme, rest) = match url.split_once("://") {
+        Some((scheme, rest)) => (&url[..scheme.len() + "://".len()], rest),
+        None => ("", url),
     };
 
     let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
     let (authority, tail) = rest.split_at(authority_end);
 
     match authority.rsplit_once('@') {
-        Some((_, host)) => format!("{scheme}://{host}{tail}"),
+        Some((_, host)) => format!("{scheme}{host}{tail}"),
         None => url.to_string(),
     }
 }
@@ -277,10 +279,29 @@ mod tests {
     }
 
     #[test]
-    fn strip_userinfo_leaves_scp_style_remotes_alone() {
+    fn strip_userinfo_removes_a_password_from_an_scp_style_remote() {
+        assert_eq!(
+            strip_userinfo("alice:s3cr3t@github.com:acme/repo.git"),
+            "github.com:acme/repo.git"
+        );
+    }
+
+    #[test]
+    fn strip_userinfo_drops_the_username_from_an_scp_style_remote() {
+        // The name only has to be stable and secret-free, not a usable remote.
         assert_eq!(
             strip_userinfo("git@github.com:acme/repo.git"),
-            "git@github.com:acme/repo.git"
+            "github.com:acme/repo.git"
+        );
+    }
+
+    #[test]
+    fn strip_userinfo_keeps_a_committish_suffix() {
+        // The committish is part of the cache identity; each one gets its own
+        // clone directory.
+        assert_eq!(
+            strip_userinfo("https://tok@github.com/acme/repo.git#v1.2.3"),
+            "https://github.com/acme/repo.git#v1.2.3"
         );
     }
 

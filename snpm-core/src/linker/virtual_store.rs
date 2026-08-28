@@ -744,17 +744,21 @@ pub(crate) fn virtual_store_segment(id: &PackageId) -> String {
     hash_package_id(&mut hasher, id);
     let digest = short_hash(&hasher.finalize());
 
-    let head: String = segment
-        .chars()
-        .map(|character| {
-            if is_safe_segment_char(character) {
-                character
-            } else {
-                '_'
-            }
-        })
-        .take(MAX_VIRTUAL_SEGMENT_LEN)
-        .collect();
+    // Bounded in bytes, not characters: the limit filesystems enforce is a byte
+    // count, and a name of multi-byte characters would otherwise be several
+    // times longer than intended.
+    let mut head = String::with_capacity(MAX_VIRTUAL_SEGMENT_LEN);
+    for character in segment.chars() {
+        let safe = if is_safe_segment_char(character) {
+            character
+        } else {
+            '_'
+        };
+        if head.len() + safe.len_utf8() > MAX_VIRTUAL_SEGMENT_LEN {
+            break;
+        }
+        head.push(safe);
+    }
 
     format!("{head}-{digest}")
 }
@@ -1739,7 +1743,10 @@ mod tests {
 
     #[test]
     fn virtual_store_segment_keeps_the_ordinary_scoped_spelling() {
-        assert_eq!(virtual_store_segment(&id("lodash", "4.17.21")), "lodash@4.17.21");
+        assert_eq!(
+            virtual_store_segment(&id("lodash", "4.17.21")),
+            "lodash@4.17.21"
+        );
         assert_eq!(
             virtual_store_segment(&id("@types/node", "20.1.0")),
             "@types+node@20.1.0"
@@ -1768,7 +1775,24 @@ mod tests {
     fn virtual_store_segment_bounds_an_overlong_identity() {
         let segment = virtual_store_segment(&id(&"a".repeat(400), "1.0.0"));
 
-        assert!(segment.len() <= MAX_VIRTUAL_SEGMENT_LEN + 17, "{}", segment.len());
+        assert!(
+            segment.len() <= MAX_VIRTUAL_SEGMENT_LEN + 17,
+            "{}",
+            segment.len()
+        );
+    }
+
+    #[test]
+    fn virtual_store_segment_bounds_multi_byte_names_in_bytes() {
+        // Truncating by character count would let a name of 4-byte characters
+        // reach roughly 500 bytes, past every filesystem's 255-byte limit.
+        let segment = virtual_store_segment(&id(&"\u{1F642}".repeat(200), "1.0.0"));
+
+        assert!(
+            segment.len() <= MAX_VIRTUAL_SEGMENT_LEN + 17,
+            "{}",
+            segment.len()
+        );
     }
 
     #[test]

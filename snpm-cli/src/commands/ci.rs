@@ -17,6 +17,12 @@ pub struct CiArgs {
     /// Target a specific workspace project by its package name
     #[arg(short = 'w', long = "workspace")]
     pub workspace: Option<String>,
+    /// Never touch the network; fail if something is not already cached
+    #[arg(long, conflicts_with = "prefer_offline")]
+    pub offline: bool,
+    /// Use the cache where possible and only reach the network for the rest
+    #[arg(long = "prefer-offline")]
+    pub prefer_offline: bool,
 }
 
 pub async fn run(args: CiArgs, config: &SnpmConfig) -> Result<()> {
@@ -90,6 +96,8 @@ pub async fn run(args: CiArgs, config: &SnpmConfig) -> Result<()> {
         force: false,
         packages: Vec::new(),
         workspace: args.workspace,
+        offline: args.offline,
+        prefer_offline: args.prefer_offline,
     };
 
     super::install::run(install_args, config).await

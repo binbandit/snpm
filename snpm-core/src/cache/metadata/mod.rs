@@ -12,7 +12,7 @@ use storage::{
 };
 
 pub fn load_metadata(config: &SnpmConfig, name: &str) -> Option<RegistryPackage> {
-    load_metadata_with_offline(config, name, OfflineMode::Online)
+    load_metadata_with_offline(config, name, config.offline_mode)
 }
 
 pub fn load_metadata_with_offline(

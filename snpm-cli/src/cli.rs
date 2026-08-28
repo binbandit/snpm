@@ -122,6 +122,41 @@ mod tests {
     }
 
     #[test]
+    fn parses_install_offline_flags() {
+        let cli = Cli::try_parse_from(["snpm", "install", "--offline"]).unwrap();
+        match cli.command {
+            Command::Install(args) => {
+                assert!(args.offline);
+                assert!(!args.prefer_offline);
+            }
+            other => panic!("expected install command, got {other:?}"),
+        }
+
+        let cli = Cli::try_parse_from(["snpm", "install", "--prefer-offline"]).unwrap();
+        match cli.command {
+            Command::Install(args) => {
+                assert!(!args.offline);
+                assert!(args.prefer_offline);
+            }
+            other => panic!("expected install command, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn install_rejects_both_offline_flags_together() {
+        assert!(Cli::try_parse_from(["snpm", "install", "--offline", "--prefer-offline"]).is_err());
+    }
+
+    #[test]
+    fn parses_ci_offline_flag() {
+        let cli = Cli::try_parse_from(["snpm", "ci", "--offline"]).unwrap();
+        match cli.command {
+            Command::Ci(args) => assert!(args.offline),
+            other => panic!("expected ci command, got {other:?}"),
+        }
+    }
+
+    #[test]
     fn parses_install_specific_fix_lockfile_after_subcommand() {
         let cli = Cli::try_parse_from(["snpm", "install", "--fix-lockfile"]).unwrap();
 

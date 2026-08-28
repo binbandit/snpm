@@ -15,6 +15,7 @@ pub mod list;
 pub mod login;
 pub mod logout;
 pub mod node;
+pub mod offline;
 pub mod outdated;
 pub mod pack;
 pub mod patch;

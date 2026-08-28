@@ -26,12 +26,13 @@ The implementation is split by role:
 
 Top-level commands in `snpm-cli/src/cli.rs`:
 
-- `install`
+- `install` (`--offline`, `--prefer-offline`)
 - `add` (`--global`, `-g` / workspace filtering supported)
 - `remove` (`--global`, `-g` / workspace filtering supported)
 - `run` (lazy install when stale)
 - `exec` (lazy install when stale)
 - `init`
+- `ci` (`--offline`, `--prefer-offline`)
 - `dlx` (`--offline`, `--prefer-offline`)
 - `upgrade` (alias `update`; `--latest` rewrites manifest ranges to each dependency's newest published version, beyond the current constraint)
 - `outdated` (shows current/wanted/latest columns; `--json` for machine-readable output)

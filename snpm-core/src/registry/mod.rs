@@ -12,7 +12,7 @@ pub async fn fetch_package(
     name: &str,
     protocol: &RegistryProtocol,
 ) -> Result<RegistryPackage> {
-    fetch_package_with_offline(config, client, name, protocol, OfflineMode::Online).await
+    fetch_package_with_offline(config, client, name, protocol, config.offline_mode).await
 }
 
 pub async fn fetch_package_with_offline(

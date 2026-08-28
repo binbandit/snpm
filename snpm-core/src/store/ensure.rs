@@ -18,7 +18,7 @@ pub async fn ensure_package(
     package: &ResolvedPackage,
     client: &reqwest::Client,
 ) -> Result<PathBuf> {
-    ensure_package_with_offline(config, package, client, OfflineMode::Online).await
+    ensure_package_with_offline(config, package, client, config.offline_mode).await
 }
 
 /// Ensure a package is in the store, respecting offline mode.

@@ -32,6 +32,12 @@ pub struct InstallArgs {
     /// Ignore cached state and force a full install
     #[arg(short = 'f', long = "force")]
     pub force: bool,
+    /// Never touch the network; fail if something is not already cached
+    #[arg(long, conflicts_with = "prefer_offline")]
+    pub offline: bool,
+    /// Use the cache where possible and only reach the network for the rest
+    #[arg(long = "prefer-offline")]
+    pub prefer_offline: bool,
     /// Packages to install (also updates package.json)
     pub packages: Vec<String>,
     /// Target a specific workspace project by its package name
@@ -41,6 +47,9 @@ pub struct InstallArgs {
 
 pub async fn run(arguments: InstallArgs, config: &SnpmConfig) -> Result<()> {
     console::header("install", env!("CARGO_PKG_VERSION"));
+
+    let config =
+        &super::offline::with_offline_mode(config, arguments.offline, arguments.prefer_offline);
 
     let current_directory = env::current_dir().context("failed to determine current directory")?;
     let frozen_lockfile = super::frozen::resolve_frozen_lockfile_mode_for_flags(

@@ -1,4 +1,4 @@
-use super::{AuthScheme, HoistingMode, LinkBackend};
+use super::{AuthScheme, HoistingMode, LinkBackend, OfflineMode};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -21,6 +21,10 @@ pub struct SnpmConfig {
     pub default_registry_auth_scheme: AuthScheme,
     pub registry_auth_schemes: BTreeMap<String, AuthScheme>,
     pub hoisting: HoistingMode,
+    /// How much the network may be used. `Online` unless a command opts out;
+    /// every registry and tarball fetch consults this, so a single field covers
+    /// resolution, metadata and the store rather than a parameter per path.
+    pub offline_mode: OfflineMode,
     pub link_backend: LinkBackend,
     pub strict_peers: bool,
     /// Write an exact version (no range prefix) when `snpm add` records a
@@ -91,6 +95,7 @@ impl SnpmConfig {
             default_registry_auth_scheme: AuthScheme::Bearer,
             registry_auth_schemes: BTreeMap::new(),
             hoisting: HoistingMode::SingleVersion,
+            offline_mode: OfflineMode::default(),
             link_backend: LinkBackend::Auto,
             strict_peers: false,
             save_exact: false,

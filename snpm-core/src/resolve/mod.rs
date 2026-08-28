@@ -5,7 +5,6 @@ pub mod query;
 mod source;
 pub mod types;
 
-use crate::config::OfflineMode;
 use crate::registry::RegistryProtocol;
 use crate::{Result, SnpmConfig};
 use reqwest::Client;
@@ -75,7 +74,7 @@ where
         overrides,
         workspace_sources,
         None,
-        OfflineMode::Online,
+        config.offline_mode,
         on_package,
     )
     .await
@@ -110,7 +109,7 @@ where
         overrides,
         workspace_sources,
         existing_graph,
-        OfflineMode::Online,
+        config.offline_mode,
         on_package,
     )
     .await

@@ -89,6 +89,7 @@ impl SnpmConfig {
             },
             registry_auth_schemes,
             hoisting,
+            offline_mode: super::OfflineMode::default(),
             link_backend,
             strict_peers,
             save_exact,

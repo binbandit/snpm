@@ -32,6 +32,7 @@ fn authorization_header_uses_scoped_basic_auth() {
         default_registry_auth_scheme: AuthScheme::Bearer,
         registry_auth_schemes,
         hoisting: HoistingMode::SingleVersion,
+        offline_mode: crate::OfflineMode::default(),
         link_backend: LinkBackend::Auto,
         strict_peers: false,
         save_exact: false,

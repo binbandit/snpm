@@ -4,7 +4,7 @@ static GLOBAL: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
 
 use anyhow::{Context, Result};
 use clap::Parser;
-use snpm_core::{SnpmConfig, console};
+use snpm_core::{SnpmConfig, SnpmError, console};
 use std::ffi::OsString;
 use std::path::Path;
 use std::{env, process};
@@ -19,7 +19,18 @@ use cli::{Cli, Command};
 async fn main() {
     if let Err(error) = run().await {
         console::error(&format!("{error:#}"));
-        process::exit(1);
+        process::exit(exit_code_for(&error));
+    }
+}
+
+/// A failing script's own exit code is the one worth reporting. `snpm test`
+/// stands in for the test runner, so collapsing every failure to 1 loses the
+/// distinction the runner was making - and anything reading `$?` to tell a
+/// lint failure from a crash sees the same number either way.
+fn exit_code_for(error: &anyhow::Error) -> i32 {
+    match error.downcast_ref::<SnpmError>() {
+        Some(SnpmError::ScriptFailed { code, .. }) if *code != 0 => *code,
+        _ => 1,
     }
 }
 
@@ -168,6 +179,36 @@ fn init_tracing() -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use super::exit_code_for;
+    use snpm_core::SnpmError;
+
+    #[test]
+    fn a_failing_script_reports_its_own_code() {
+        let error = anyhow::Error::from(SnpmError::ScriptFailed {
+            name: "test".to_string(),
+            code: 2,
+        });
+        assert_eq!(exit_code_for(&error), 2);
+    }
+
+    #[test]
+    fn other_failures_report_one() {
+        let error = anyhow::Error::from(SnpmError::ScriptMissing {
+            name: "nope".to_string(),
+        });
+        assert_eq!(exit_code_for(&error), 1);
+    }
+
+    #[test]
+    fn a_zero_code_never_reports_success_for_a_failure() {
+        // A child killed by a signal can surface as 0; exiting 0 there would
+        // report a failed script as a successful run.
+        let error = anyhow::Error::from(SnpmError::ScriptFailed {
+            name: "test".to_string(),
+            code: 0,
+        });
+        assert_eq!(exit_code_for(&error), 1);
+    }
     use super::rewrite_multicall_argv;
     use std::ffi::OsString;
 

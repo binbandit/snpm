@@ -51,12 +51,28 @@ pub struct RetryPolicy {
     pub max_timeout: Duration,
 }
 
+/// Environment override for the retry floor, in milliseconds.
+///
+/// The defaults mirror pnpm and are right for an interactive install, but a
+/// 10s floor makes a genuinely broken endpoint cost a minute before it reports.
+/// CI that would rather fail fast - and the tests covering retry itself - set
+/// this instead of carrying a second policy around.
+const RETRY_MIN_TIMEOUT_ENV: &str = "SNPM_RETRY_MIN_TIMEOUT_MS";
+
+fn min_timeout_or_override(fallback: Duration) -> Duration {
+    std::env::var(RETRY_MIN_TIMEOUT_ENV)
+        .ok()
+        .and_then(|value| value.trim().parse::<u64>().ok())
+        .map(Duration::from_millis)
+        .unwrap_or(fallback)
+}
+
 impl Default for RetryPolicy {
     fn default() -> Self {
         Self {
             retries: 2,
             factor: 10,
-            min_timeout: Duration::from_millis(10_000),
+            min_timeout: min_timeout_or_override(Duration::from_millis(10_000)),
             max_timeout: Duration::from_millis(60_000),
         }
     }
@@ -71,7 +87,7 @@ impl RetryPolicy {
         Self {
             retries: 3,
             factor: 4,
-            min_timeout: Duration::from_millis(500),
+            min_timeout: min_timeout_or_override(Duration::from_millis(500)),
             max_timeout: Duration::from_millis(8_000),
         }
     }
@@ -116,18 +132,48 @@ pub fn is_retryable_error(error: &reqwest::Error) -> bool {
     true
 }
 
+/// An error a retry loop can classify.
+///
+/// Implemented for `reqwest::Error` so existing call sites are unchanged, and
+/// for `SnpmError` so an operation that also touches the filesystem can be
+/// retried on its network failures without retrying a disk failure.
+pub trait Retryable {
+    fn is_retryable(&self) -> bool;
+}
+
+impl Retryable for reqwest::Error {
+    fn is_retryable(&self) -> bool {
+        is_retryable_error(self)
+    }
+}
+
+impl Retryable for crate::SnpmError {
+    fn is_retryable(&self) -> bool {
+        match self {
+            crate::SnpmError::Http { source, .. } => is_retryable_error(source),
+            // A body that stopped short is a failed download, not a short file.
+            crate::SnpmError::TruncatedDownload { .. } => true,
+            _ => false,
+        }
+    }
+}
+
 /// Run `operation` with retry-and-jitter. `operation` is a closure that
-/// returns a future producing `Result<T, reqwest::Error>`. On retryable
-/// errors, sleeps according to the policy and retries up to
-/// `policy.retries` more times.
-pub async fn with_retry<T, F, Fut>(
+/// returns a future producing `Result<T, E>`. On retryable errors, sleeps
+/// according to the policy and retries up to `policy.retries` more times.
+///
+/// The whole operation is retried, so anything it mutates - a destination file,
+/// a running hash - has to be reset at the start of each attempt rather than
+/// hoisted out of the closure.
+pub async fn with_retry<T, E, F, Fut>(
     policy: RetryPolicy,
     label: &str,
     mut operation: F,
-) -> std::result::Result<T, reqwest::Error>
+) -> std::result::Result<T, E>
 where
+    E: Retryable,
     F: FnMut() -> Fut,
-    Fut: std::future::Future<Output = std::result::Result<T, reqwest::Error>>,
+    Fut: std::future::Future<Output = std::result::Result<T, E>>,
 {
     let mut attempt: u32 = 0;
     loop {
@@ -135,7 +181,7 @@ where
             Ok(value) => return Ok(value),
             Err(error) => {
                 let exhausted = attempt >= policy.retries;
-                let retryable = is_retryable_error(&error);
+                let retryable = error.is_retryable();
                 if exhausted || !retryable {
                     return Err(error);
                 }

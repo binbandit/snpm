@@ -3,7 +3,7 @@ mod response;
 
 use crate::config::OfflineMode;
 use crate::console;
-use crate::http::{RetryPolicy, with_retry};
+use crate::http::{RetryPolicy, is_retryable_error, with_retry};
 use crate::registry::RegistryPackage;
 use crate::{Result, SnpmConfig, SnpmError};
 
@@ -41,7 +41,16 @@ pub(super) async fn fetch_registry_package(
     let retry_label = format!("metadata {}", name);
     let response = with_retry(RetryPolicy::metadata(), &retry_label, || {
         let request = build_request(config, client, name, &url);
-        async move { request.send().await }
+        async move {
+            // Only a retryable status becomes an error here. A 404 and other
+            // client errors carry meaning that `handle_registry_response`
+            // reports, so they pass through untouched.
+            let response = request.send().await?;
+            match response.error_for_status_ref() {
+                Err(error) if is_retryable_error(&error) => Err(error),
+                _ => Ok(response),
+            }
+        }
     })
     .await
     .map_err(|source| SnpmError::Http {

@@ -162,6 +162,13 @@ pub enum SnpmError {
         expected: String,
     },
 
+    #[error("Download of {url} ended after {received} of {expected} bytes")]
+    TruncatedDownload {
+        url: String,
+        received: u64,
+        expected: u64,
+    },
+
     #[error("Internal error: {reason}")]
     Internal { reason: String },
 }

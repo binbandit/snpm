@@ -8,7 +8,7 @@ use tokio::io::AsyncWriteExt;
 
 use super::archive::unpack_tarball_file;
 use super::filesystem::atomic_finalize_extracted_dir;
-use super::integrity::{IntegrityCacheKey, IntegritySpec};
+use super::integrity::{IntegrityCacheKey, IntegritySpec, IntegrityVerifier};
 use super::limits::{download_semaphore, extraction_semaphore};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -190,6 +190,92 @@ fn staged_finalize(cached: &Path, final_dir: &Path, parent: &Path) -> Result<()>
     atomic_finalize_extracted_dir(&staged_path, final_dir)
 }
 
+/// One download attempt: request the tarball, stream it to `file_path`, and
+/// finish the integrity check. Returns the byte count and the matched blob
+/// cache key.
+///
+/// Truncates the destination on entry, so a retry after a partial transfer
+/// starts from an empty file rather than appending to the previous attempt.
+async fn stream_tarball(
+    config: &SnpmConfig,
+    client: &reqwest::Client,
+    package_name: &str,
+    url: &str,
+    file_path: &Path,
+    mut verifier: Option<IntegrityVerifier>,
+) -> Result<(u64, Option<IntegrityCacheKey>)> {
+    let mut file = tokio::fs::OpenOptions::new()
+        .write(true)
+        .truncate(true)
+        .create(true)
+        .open(file_path)
+        .await
+        .map_err(|source| SnpmError::WriteFile {
+            path: file_path.to_path_buf(),
+            source,
+        })?;
+
+    let mut request = client.get(url);
+    if let Some(header_value) = config.authorization_header_for_tarball(package_name, url) {
+        request = request.header("authorization", header_value);
+    }
+
+    let response = request
+        .send()
+        .await
+        .and_then(|response| response.error_for_status())
+        .map_err(|source| SnpmError::Http {
+            url: url.to_string(),
+            source,
+        })?;
+
+    let expected_bytes = response.content_length();
+    let mut body_stream = response.bytes_stream();
+    let mut size_bytes = 0_u64;
+
+    while let Some(chunk_result) = body_stream.next().await {
+        let chunk = chunk_result.map_err(|source| SnpmError::Http {
+            url: url.to_string(),
+            source,
+        })?;
+        if let Some(verifier) = verifier.as_mut() {
+            verifier.update(&chunk);
+        }
+        file.write_all(&chunk)
+            .await
+            .map_err(|source| SnpmError::WriteFile {
+                path: file_path.to_path_buf(),
+                source,
+            })?;
+        size_bytes += chunk.len() as u64;
+    }
+
+    file.flush().await.map_err(|source| SnpmError::WriteFile {
+        path: file_path.to_path_buf(),
+        source,
+    })?;
+    drop(file);
+
+    // A server that closes cleanly after a short body produces no stream error,
+    // so the length it announced is the only thing that catches it.
+    if let Some(expected) = expected_bytes
+        && size_bytes != expected
+    {
+        return Err(SnpmError::TruncatedDownload {
+            url: url.to_string(),
+            received: size_bytes,
+            expected,
+        });
+    }
+
+    let matched_cache_key = verifier
+        .map(|verifier| verifier.finish(url))
+        .transpose()?
+        .flatten();
+
+    Ok((size_bytes, matched_cache_key))
+}
+
 async fn download_blob(
     config: &SnpmConfig,
     package_name: &str,
@@ -208,61 +294,26 @@ async fn download_blob(
     let temp_parent = config.tarball_blob_cache_dir().join("tmp");
     let temp_path = create_temp_path(&temp_parent)?;
     let file_path = temp_path.to_path_buf();
-    let mut file = tokio::fs::OpenOptions::new()
-        .write(true)
-        .truncate(true)
-        .open(&file_path)
-        .await
-        .map_err(|source| SnpmError::WriteFile {
-            path: file_path.clone(),
-            source,
-        })?;
 
-    let mut verifier = integrity_spec.map(IntegritySpec::verifier);
-
+    // The whole download is one retry unit: send, stream, and verify. Retrying
+    // only `send` left a body cut short mid-transfer as a hard failure, which
+    // on a large tarball is the most likely way for a download to fail at all.
+    // Everything the attempt mutates - the destination file, the running hash -
+    // is created inside the closure so each attempt starts clean.
     let retry_label = format!("tarball {}", package_name);
-    let response = with_retry(RetryPolicy::default(), &retry_label, || {
-        let mut request = client.get(url);
-        if let Some(header_value) = config.authorization_header_for_tarball(package_name, url) {
-            request = request.header("authorization", header_value);
-        }
-        async move { request.send().await?.error_for_status() }
-    })
-    .await
-    .map_err(|source| SnpmError::Http {
-        url: url.to_string(),
-        source,
-    })?;
-
-    let mut body_stream = response.bytes_stream();
-    let mut size_bytes = 0_u64;
-    while let Some(chunk_result) = body_stream.next().await {
-        let chunk = chunk_result.map_err(|source| SnpmError::Http {
-            url: url.to_string(),
-            source,
-        })?;
-        if let Some(verifier) = verifier.as_mut() {
-            verifier.update(&chunk);
-        }
-        file.write_all(&chunk)
+    let (size_bytes, matched_cache_key) =
+        with_retry(RetryPolicy::default(), &retry_label, || async {
+            stream_tarball(
+                config,
+                client,
+                package_name,
+                url,
+                &file_path,
+                integrity_spec.map(IntegritySpec::verifier),
+            )
             .await
-            .map_err(|source| SnpmError::WriteFile {
-                path: file_path.clone(),
-                source,
-            })?;
-        size_bytes += chunk.len() as u64;
-    }
-
-    file.flush().await.map_err(|source| SnpmError::WriteFile {
-        path: file_path.clone(),
-        source,
-    })?;
-    drop(file);
-
-    let matched_cache_key = verifier
-        .map(|verifier| verifier.finish(url))
-        .transpose()?
-        .flatten();
+        })
+        .await?;
 
     if let Some(cached_path) = matched_cache_key
         .as_ref()
@@ -453,6 +504,54 @@ mod tests {
         (url, captured, handle)
     }
 
+    /// Serves a body cut short on the first `truncate_first` connections - the
+    /// announced Content-Length is honest, the connection just closes early -
+    /// and the complete body afterwards.
+    async fn spawn_truncating_server(
+        body: Vec<u8>,
+        truncate_first: usize,
+        request_count: Arc<AtomicUsize>,
+    ) -> (String, tokio::task::JoinHandle<()>) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let url = format!("http://{addr}/pkg.tgz");
+
+        let handle = tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                let attempt = request_count.fetch_add(1, Ordering::SeqCst);
+
+                let mut buffer = [0_u8; 1024];
+                let mut request = Vec::new();
+                loop {
+                    let read = socket.read(&mut buffer).await.unwrap();
+                    if read == 0 {
+                        break;
+                    }
+                    request.extend_from_slice(&buffer[..read]);
+                    if request.windows(4).any(|window| window == b"\r\n\r\n") {
+                        break;
+                    }
+                }
+
+                let response = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                socket.write_all(response.as_bytes()).await.unwrap();
+
+                if attempt < truncate_first {
+                    let cut = body.len() / 2;
+                    let _ = socket.write_all(&body[..cut]).await;
+                    drop(socket);
+                } else {
+                    socket.write_all(&body).await.unwrap();
+                }
+            }
+        });
+
+        (url, handle)
+    }
+
     fn request_has_authorization_header(request: &[u8]) -> bool {
         let text = std::str::from_utf8(request).unwrap_or_default();
         text.lines()
@@ -552,41 +651,6 @@ mod tests {
                     let _ = socket.write_all(b"\r\n").await;
                 }
                 let _ = socket.write_all(b"0\r\n\r\n").await;
-            }
-        });
-        (url, handle)
-    }
-
-    async fn spawn_short_body_server(
-        announced_len: usize,
-        actual_prefix: Vec<u8>,
-    ) -> (String, tokio::task::JoinHandle<()>) {
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let addr = listener.local_addr().unwrap();
-        let url = format!("http://{addr}/pkg.tgz");
-        let handle = tokio::spawn(async move {
-            while let Ok((mut socket, _)) = listener.accept().await {
-                let mut buffer = [0_u8; 1024];
-                let mut request = Vec::new();
-                loop {
-                    let read = match socket.read(&mut buffer).await {
-                        Ok(n) => n,
-                        Err(_) => return,
-                    };
-                    if read == 0 {
-                        break;
-                    }
-                    request.extend_from_slice(&buffer[..read]);
-                    if request.windows(4).any(|window| window == b"\r\n\r\n") {
-                        break;
-                    }
-                }
-                let header = format!(
-                    "HTTP/1.1 200 OK\r\nContent-Length: {announced_len}\r\nConnection: close\r\n\r\n"
-                );
-                let _ = socket.write_all(header.as_bytes()).await;
-                let _ = socket.write_all(&actual_prefix).await;
-                // Close abruptly without finishing the announced body.
             }
         });
         (url, handle)
@@ -802,25 +866,78 @@ mod tests {
         server.abort();
     }
 
+    /// Shortens the retry floor for the duration of a test. The default is
+    /// tuned for a real install and would put multi-second sleeps in the suite.
+    struct FastRetries;
+
+    impl FastRetries {
+        fn enable() -> Self {
+            unsafe { std::env::set_var("SNPM_RETRY_MIN_TIMEOUT_MS", "1") };
+            Self
+        }
+    }
+
+    impl Drop for FastRetries {
+        fn drop(&mut self) {
+            unsafe { std::env::remove_var("SNPM_RETRY_MIN_TIMEOUT_MS") };
+        }
+    }
+
     #[tokio::test]
-    async fn download_and_extract_surfaces_mid_stream_close() {
+    async fn download_and_extract_recovers_from_a_truncated_body() {
+        // The failure this guards against: a connection dropped part-way
+        // through a large tarball used to be terminal, because only the
+        // request was retried and the body stream sat outside the loop.
+        let _fast = FastRetries::enable();
         let dir = tempdir().unwrap();
         let config = make_config(dir.path().to_path_buf());
         let tarball = build_multi_file_tarball(64, 4096);
-        // Server announces full length but closes after the first quarter of
-        // the body — the extractor sees a truncated gzip stream.
-        let prefix: Vec<u8> = tarball.iter().take(tarball.len() / 4).copied().collect();
-        let (url, server) = spawn_short_body_server(tarball.len(), prefix).await;
+        let attempts = Arc::new(AtomicUsize::new(0));
+        let (url, server) = spawn_truncating_server(tarball.clone(), 1, attempts.clone()).await;
+        let client = reqwest::Client::new();
+        let target = prepare_target_dir(dir.path());
+
+        download_and_extract(&config, "pkg", &url, None, &client, &target)
+            .await
+            .expect("a truncated first attempt should be retried, not fatal");
+
+        assert_eq!(
+            attempts.load(Ordering::SeqCst),
+            2,
+            "expected exactly one retry"
+        );
+        assert!(target.join("package").exists());
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn download_and_extract_gives_up_on_a_persistently_truncated_body() {
+        let _fast = FastRetries::enable();
+        let dir = tempdir().unwrap();
+        let config = make_config(dir.path().to_path_buf());
+        let tarball = build_multi_file_tarball(64, 4096);
+        let attempts = Arc::new(AtomicUsize::new(0));
+        // Truncate far more times than the policy will retry.
+        let (url, server) = spawn_truncating_server(tarball, 99, attempts.clone()).await;
         let client = reqwest::Client::new();
         let target = prepare_target_dir(dir.path());
 
         let error = download_and_extract(&config, "pkg", &url, None, &client, &target)
             .await
             .unwrap_err();
+
         match error {
-            SnpmError::Http { .. } | SnpmError::Archive { .. } => {}
-            other => panic!("expected Http or Archive error, got {other:?}"),
+            SnpmError::Http { .. } | SnpmError::TruncatedDownload { .. } => {}
+            other => panic!("expected Http or TruncatedDownload, got {other:?}"),
         }
+        assert!(
+            attempts.load(Ordering::SeqCst) > 1,
+            "the download should have been retried before giving up"
+        );
+        assert!(
+            !target.join("package").exists(),
+            "no partial extract should be left behind"
+        );
         server.abort();
     }
 

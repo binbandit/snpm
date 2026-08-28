@@ -108,7 +108,7 @@ Public module exports in `snpm-core/src/lib.rs`:
 - Root entries store `requested` plus `version`/`optional` metadata, and `package` when the entry is an npm alias (edge name differs from the resolved package).
 - Package entries include name/version/tarball/integrity/dependencies/peerDependencies/bundledDependencies/hasBin. Packages are keyed by their *resolved* identity (`real-name@version`); alias names live only on edges.
 - Peer ranges are persisted so `SNPM_STRICT_PEERS` validation also works for graphs rebuilt from the lockfile, not just cold resolves.
-- A binary sidecar (`snpm-lock.bin`, format v3) is written beside the YAML for fast loads; it embeds a SHA-256 of the YAML and falls back to YAML parsing on any mismatch.
+- A binary sidecar (`snpm-lock.bin`, format v4, postcard-encoded) is written beside the YAML for fast loads; it embeds a SHA-256 of the YAML and falls back to YAML parsing on any mismatch. A sidecar that exists but fails to decode (stale hash, older format version) is rewritten after the YAML parse, so a format bump costs one slow read rather than every read.
 - Lockfile writes occur for install-plan paths where `include_dev = true`; production-only paths skip dev resolution and avoid writing dev-inclusive lockfile updates.
 - Integrity file: `node_modules/.snpm-integrity` at project root and per-project in workspace installs.
 - Hot install path validates cached install state against lockfile-derived integrity.
@@ -154,6 +154,9 @@ Environment keys currently in use:
 - `SNPM_LINK_BACKEND`
 - `SNPM_STRICT_PEERS`
 - `SNPM_FROZEN_LOCKFILE`
+- `SNPM_RETRY_MIN_TIMEOUT_MS` (retry floor in milliseconds; the defaults mirror pnpm - 10s for
+  tarballs, 500ms for metadata - which is right for an interactive install but slow for CI that
+  would rather fail fast)
 - `SNPM_REGISTRY_CONCURRENCY`
 - `SNPM_EXTRACTION_CONCURRENCY` (concurrent tarball extractions; the useful value is a property of the filesystem, so the core-count default is a guess on anything unlike a local SSD)
 - `SNPM_DOWNLOAD_CONCURRENCY` (concurrent tarball downloads; registries throttle above ~32)

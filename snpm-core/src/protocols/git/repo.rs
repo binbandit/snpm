@@ -191,6 +191,19 @@ const GIT_TRANSPORT_HARDENING: [&str; 4] = [
     "protocol.fd.allow=never",
 ];
 
+/// Git will block on a terminal prompt for credentials, and an install running
+/// in CI or behind a progress bar has no one to answer it - the process just
+/// hangs. Fail the fetch instead, so a missing credential reports as an error.
+/// `GIT_ASKPASS`/`SSH_ASKPASS` are emptied too, or git delegates to a GUI
+/// prompt rather than failing.
+fn harden_git_command(command: &mut Command) -> &mut Command {
+    command
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_ASKPASS", "")
+        .env("SSH_ASKPASS", "")
+        .env("GCM_INTERACTIVE", "never")
+}
+
 async fn run_git_command<const N: usize>(
     dir: &Path,
     raw: &str,
@@ -198,7 +211,9 @@ async fn run_git_command<const N: usize>(
     args: [&str; N],
     action: &str,
 ) -> Result<()> {
-    let output = Command::new("git")
+    let mut command = Command::new("git");
+    harden_git_command(&mut command);
+    let output = command
         .current_dir(dir)
         .args(GIT_TRANSPORT_HARDENING)
         .args(args)
@@ -223,7 +238,9 @@ async fn run_git_command<const N: usize>(
 }
 
 async fn default_remote_head(repo_dir: &Path) -> Option<String> {
-    let output = Command::new("git")
+    let mut command = Command::new("git");
+    harden_git_command(&mut command);
+    let output = command
         .current_dir(repo_dir)
         .arg("symbolic-ref")
         .arg("--quiet")
@@ -243,8 +260,36 @@ async fn default_remote_head(repo_dir: &Path) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{repo_cache_dir, strip_userinfo};
+    use super::{Command, harden_git_command, repo_cache_dir, strip_userinfo};
     use crate::SnpmConfig;
+
+    #[test]
+    fn harden_git_command_disables_every_interactive_prompt() {
+        let mut command = Command::new("git");
+        harden_git_command(&mut command);
+
+        let env: std::collections::BTreeMap<String, String> = command
+            .as_std()
+            .get_envs()
+            .filter_map(|(key, value)| {
+                Some((
+                    key.to_string_lossy().into_owned(),
+                    value?.to_string_lossy().into_owned(),
+                ))
+            })
+            .collect();
+
+        assert_eq!(
+            env.get("GIT_TERMINAL_PROMPT").map(String::as_str),
+            Some("0")
+        );
+        assert_eq!(env.get("GIT_ASKPASS").map(String::as_str), Some(""));
+        assert_eq!(env.get("SSH_ASKPASS").map(String::as_str), Some(""));
+        assert_eq!(
+            env.get("GCM_INTERACTIVE").map(String::as_str),
+            Some("never")
+        );
+    }
 
     #[test]
     fn strip_userinfo_removes_user_and_password() {

@@ -19,9 +19,12 @@ pub(crate) const COMPLETE_MARKER: &str = ".snpm_complete";
 pub(crate) enum StoreEntry {
     /// No completed entry present; the caller has to materialize one.
     Absent,
-    /// An entry is present and nothing contradicts the expected integrity.
+    /// Present, and nothing contradicts the expected integrity.
     Usable,
-    /// An entry is present and was built from different content.
+    /// Present, but written before the marker carried an integrity. Usable, and
+    /// worth backfilling so the next install has something to compare against.
+    Unattributed,
+    /// Present, and built from different content.
     Conflicting { recorded: String, expected: String },
 }
 
@@ -35,28 +38,22 @@ pub(crate) fn marker_path(package_dir: &Path) -> PathBuf {
 /// so that a half-written entry can never present as complete-but-unattributed.
 pub(crate) fn write_complete_marker(package_dir: &Path, integrity: Option<&str>) -> Result<()> {
     let path = marker_path(package_dir);
-    fs::write(&path, integrity.unwrap_or("").as_bytes()).map_err(|source| SnpmError::WriteFile {
-        path,
-        source,
-    })
+    fs::write(&path, normalized(integrity).unwrap_or("").as_bytes())
+        .map_err(|source| SnpmError::WriteFile { path, source })
 }
 
 pub(crate) fn classify_store_entry(package_dir: &Path, expected: Option<&str>) -> StoreEntry {
-    let path = marker_path(package_dir);
-    let Ok(recorded) = fs::read_to_string(&path) else {
+    let Ok(recorded) = fs::read_to_string(marker_path(package_dir)) else {
         return StoreEntry::Absent;
     };
 
     let recorded = recorded.trim();
-    let Some(expected) = expected.map(str::trim).filter(|value| !value.is_empty()) else {
+    let Some(expected) = normalized(expected) else {
         return StoreEntry::Usable;
     };
 
-    // An entry written before the marker carried an integrity, or by a package
-    // source that has none. There is nothing to compare against, so treat it as
-    // usable and let the caller backfill.
     if recorded.is_empty() {
-        return StoreEntry::Usable;
+        return StoreEntry::Unattributed;
     }
 
     if recorded == expected {
@@ -76,32 +73,12 @@ pub(crate) fn classify_store_entry(package_dir: &Path, expected: Option<&str>) -
     }
 }
 
+fn normalized(integrity: Option<&str>) -> Option<&str> {
+    integrity.map(str::trim).filter(|value| !value.is_empty())
+}
+
 fn algorithm_of(integrity: &str) -> &str {
     integrity.split('-').next().unwrap_or_default()
-}
-
-/// Backfills an entry written before the marker carried an integrity, so the
-/// next install compares against something.
-pub(crate) fn backfill_marker_integrity(package_dir: &Path, integrity: Option<&str>) {
-    let Some(integrity) = integrity.map(str::trim).filter(|value| !value.is_empty()) else {
-        return;
-    };
-
-    let path = marker_path(package_dir);
-    if fs::read_to_string(&path).is_ok_and(|recorded| recorded.trim().is_empty()) {
-        fs::write(&path, integrity.as_bytes()).ok();
-    }
-}
-
-pub(crate) fn conflict_error(name: &str, version: &str, recorded: &str, expected: &str) -> SnpmError {
-    SnpmError::Internal {
-        reason: format!(
-            "store entry for {name}@{version} was installed with integrity {recorded}, but this \
-             install expects {expected}. Two different packages are claiming the same name and \
-             version - check whether a scoped registry is serving a different package than the \
-             lockfile records. Run `snpm store prune` to discard the cached entry."
-        ),
-    }
 }
 
 #[cfg(test)]
@@ -149,16 +126,22 @@ mod tests {
     }
 
     #[test]
-    fn usable_for_a_legacy_entry_and_backfilled() {
+    fn legacy_entry_is_unattributed_and_still_usable() {
         let temp = tempdir().unwrap();
         write_complete_marker(temp.path(), None).unwrap();
 
         assert_eq!(
             classify_store_entry(temp.path(), Some("sha512-aaa")),
-            StoreEntry::Usable
+            StoreEntry::Unattributed
         );
+    }
 
-        backfill_marker_integrity(temp.path(), Some("sha512-aaa"));
+    #[test]
+    fn a_backfilled_entry_then_detects_a_conflict() {
+        let temp = tempdir().unwrap();
+        write_complete_marker(temp.path(), None).unwrap();
+        write_complete_marker(temp.path(), Some("sha512-aaa")).unwrap();
+
         assert!(matches!(
             classify_store_entry(temp.path(), Some("sha512-bbb")),
             StoreEntry::Conflicting { .. }
@@ -173,11 +156,9 @@ mod tests {
     }
 
     #[test]
-    fn backfill_never_overwrites_a_recorded_integrity() {
+    fn whitespace_around_an_integrity_does_not_create_a_conflict() {
         let temp = tempdir().unwrap();
-        write_complete_marker(temp.path(), Some("sha512-aaa")).unwrap();
-        backfill_marker_integrity(temp.path(), Some("sha512-bbb"));
-
+        write_complete_marker(temp.path(), Some("  sha512-aaa  ")).unwrap();
         assert_eq!(
             classify_store_entry(temp.path(), Some("sha512-aaa")),
             StoreEntry::Usable

@@ -149,6 +149,19 @@ pub enum SnpmError {
         reason: String,
     },
 
+    #[error(
+        "Store entry for {name}@{version} was installed with integrity {recorded}, but this \
+         install expects {expected}. Two different packages are claiming the same name and \
+         version - check whether a scoped registry is serving a different package than the \
+         lockfile records. Run `snpm store prune` to discard the cached entry."
+    )]
+    StoreIntegrityConflict {
+        name: String,
+        version: String,
+        recorded: String,
+        expected: String,
+    },
+
     #[error("Internal error: {reason}")]
     Internal { reason: String },
 }

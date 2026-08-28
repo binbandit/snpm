@@ -163,11 +163,14 @@ fn check_store_cache_accepts_a_matching_entry() {
 }
 
 #[test]
-fn check_store_cache_accepts_a_legacy_entry_with_no_recorded_integrity() {
+fn check_store_cache_routes_a_legacy_entry_through_ensure_package() {
+    // An entry predating the recorded integrity is reported as a miss so
+    // `ensure_package` can backfill it. That path does not re-download: it sees
+    // the completion marker, adopts the expected integrity and returns the hit.
     let (_dir, config, graph, id) = check_cache_for_conflicting_entry("", Some("sha512-public"));
 
     let cache = check_store_cache(&config, &graph);
 
-    assert!(cache.missing.is_empty());
-    assert!(cache.cached.contains_key(&id));
+    assert!(!cache.cached.contains_key(&id));
+    assert_eq!(cache.missing.len(), 1);
 }

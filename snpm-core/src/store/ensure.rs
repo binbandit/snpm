@@ -8,11 +8,8 @@ use std::time::Instant;
 
 use super::filesystem::{package_root_dir, sanitize_name};
 use super::local::materialize_local_package;
+use super::provenance::{StoreEntry, classify_store_entry, write_complete_marker};
 use super::remote::materialize_remote_package;
-use super::provenance::{
-    StoreEntry, backfill_marker_integrity, classify_store_entry, conflict_error,
-    write_complete_marker,
-};
 use super::{PACKAGE_METADATA_FILE, persist_package_metadata};
 
 /// Ensure a package is in the store (Online mode).
@@ -36,32 +33,23 @@ pub async fn ensure_package_with_offline(
     let integrity = package.integrity.as_deref();
 
     match classify_store_entry(&package_dir, integrity) {
-        StoreEntry::Conflicting { recorded, expected } => {
-            return Err(conflict_error(
-                &package.id.name,
-                &package.id.version,
-                &recorded,
-                &expected,
-            ));
-        }
-        StoreEntry::Usable => {
-        backfill_marker_integrity(&package_dir, integrity);
-        let root = package_root_dir(&package_dir);
-        if let Err(error) = backfill_package_metadata(&package_dir, &root) {
-            console::verbose(&format!(
-                "failed to backfill package metadata for {}@{}: {}",
-                package.id.name, package.id.version, error
-            ));
-        }
-        console::verbose(&format!(
-            "store hit: {}@{} ({})",
-            package.id.name,
-            package.id.version,
-            root.display()
-        ));
-        return Ok(root);
-        }
         StoreEntry::Absent => {}
+        StoreEntry::Conflicting { recorded, expected } => {
+            return Err(SnpmError::StoreIntegrityConflict {
+                name: package.id.name.clone(),
+                version: package.id.version.clone(),
+                recorded,
+                expected,
+            });
+        }
+        StoreEntry::Unattributed => {
+            // Written before the marker carried an integrity. An entry is only
+            // classified this way when one is expected, so adopt it and the
+            // next install has something to compare against.
+            write_complete_marker(&package_dir, integrity)?;
+            return Ok(store_hit(package, &package_dir));
+        }
+        StoreEntry::Usable => return Ok(store_hit(package, &package_dir)),
     }
 
     if matches!(offline_mode, OfflineMode::Offline) {
@@ -99,6 +87,23 @@ pub async fn ensure_package_with_offline(
     ));
 
     Ok(root)
+}
+
+fn store_hit(package: &ResolvedPackage, package_dir: &std::path::Path) -> PathBuf {
+    let root = package_root_dir(package_dir);
+    if let Err(error) = backfill_package_metadata(package_dir, &root) {
+        console::verbose(&format!(
+            "failed to backfill package metadata for {}@{}: {}",
+            package.id.name, package.id.version, error
+        ));
+    }
+    console::verbose(&format!(
+        "store hit: {}@{} ({})",
+        package.id.name,
+        package.id.version,
+        root.display()
+    ));
+    root
 }
 
 fn package_dir(config: &SnpmConfig, package: &ResolvedPackage) -> PathBuf {

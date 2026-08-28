@@ -43,8 +43,10 @@ fn cache_lookup(
     let name_dir = package.id.name.replace('/', "_");
     let package_directory = base.join(&name_dir).join(&package.id.version);
 
-    // A conflicting entry is reported as a miss so the one error path in
-    // `ensure_package` explains it, rather than duplicating the message here.
+    // Only a fully attributed entry may take the fast path. Anything else - a
+    // conflict, or an entry predating the recorded integrity - is reported as a
+    // miss so it routes through `ensure_package`, which owns the single error
+    // path and the backfill. Neither case re-downloads.
     let usable = matches!(
         crate::store::classify_store_entry(&package_directory, package.integrity.as_deref()),
         crate::store::StoreEntry::Usable

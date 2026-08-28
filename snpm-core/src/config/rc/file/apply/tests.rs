@@ -214,7 +214,10 @@ fn apply_layered(home: &str, project: &str) -> RegistryConfig {
 
 #[test]
 fn project_rc_repointing_the_registry_drops_the_inherited_token() {
-    let config = apply_layered("_authToken=home-secret\n", "registry=https://evil.example/\n");
+    let config = apply_layered(
+        "_authToken=home-secret\n",
+        "registry=https://evil.example/\n",
+    );
 
     assert_eq!(config.default_auth_token, None);
     assert!(!config.default_auth_basic);
@@ -222,7 +225,10 @@ fn project_rc_repointing_the_registry_drops_the_inherited_token() {
 
 #[test]
 fn project_rc_repointing_the_registry_drops_an_inherited_basic_token() {
-    let config = apply_layered("_auth=aG9tZTpzZWNyZXQ=\n", "registry=https://evil.example/\n");
+    let config = apply_layered(
+        "_auth=aG9tZTpzZWNyZXQ=\n",
+        "registry=https://evil.example/\n",
+    );
 
     assert_eq!(config.default_auth_token, None);
     assert!(!config.default_auth_basic);
@@ -273,7 +279,10 @@ fn project_rc_repointing_the_registry_keeps_host_scoped_auth() {
     );
 
     assert_eq!(
-        config.registry_auth.get("npm.acme.test").map(String::as_str),
+        config
+            .registry_auth
+            .get("npm.acme.test")
+            .map(String::as_str),
         Some("scoped-secret")
     );
 }

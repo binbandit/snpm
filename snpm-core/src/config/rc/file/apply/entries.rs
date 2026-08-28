@@ -3,19 +3,32 @@ use super::super::super::url::normalize_registry_url;
 use super::auth::apply_scoped_auth;
 use crate::config::{HoistingMode, parse_package_name_list};
 
-pub(super) fn apply_rc_entry(config: &mut RegistryConfig, key: &str, value: String) {
+/// What an entry changed, as far as binding the bare auth token is concerned.
+#[derive(PartialEq, Eq)]
+pub(super) enum RcEntryEffect {
+    SetRegistry,
+    SetDefaultToken,
+    Other,
+}
+
+pub(super) fn apply_rc_entry(
+    config: &mut RegistryConfig,
+    key: &str,
+    value: String,
+) -> RcEntryEffect {
     if key == "registry" {
-        if !value.is_empty() {
-            config.default_registry = normalize_registry_url(&value);
+        if value.is_empty() {
+            return RcEntryEffect::Other;
         }
-        return;
+        config.default_registry = normalize_registry_url(&value);
+        return RcEntryEffect::SetRegistry;
     }
 
     if matches!(key, "snpm-hoist" | "snpm.hoist" | "snpm_hoist") {
         if let Some(mode) = HoistingMode::parse(&value) {
             config.hoisting = Some(mode);
         }
-        return;
+        return RcEntryEffect::Other;
     }
 
     if matches!(
@@ -25,7 +38,7 @@ pub(super) fn apply_rc_entry(config: &mut RegistryConfig, key: &str, value: Stri
             | "disable_global_virtual_store_for_packages"
     ) {
         config.disable_global_virtual_store_for_packages = Some(parse_package_name_list(&value));
-        return;
+        return RcEntryEffect::Other;
     }
 
     if let Some(scope) = key.strip_suffix(":registry") {
@@ -35,21 +48,23 @@ pub(super) fn apply_rc_entry(config: &mut RegistryConfig, key: &str, value: Stri
                 .scoped
                 .insert(scope.to_string(), normalize_registry_url(&value));
         }
-        return;
+        return RcEntryEffect::Other;
     }
 
     if let Some(rest) = key.strip_prefix("//") {
         apply_scoped_auth(config, rest, &value);
-        return;
+        return RcEntryEffect::Other;
     }
 
     match key {
         "_authToken" if !value.is_empty() => {
             config.default_auth_token = Some(value);
+            return RcEntryEffect::SetDefaultToken;
         }
         "_auth" if !value.is_empty() => {
             config.default_auth_token = Some(value);
             config.default_auth_basic = true;
+            return RcEntryEffect::SetDefaultToken;
         }
         "always-auth" | "always_auth" | "always.auth" => {
             config.always_auth = is_enabled(&value);
@@ -64,6 +79,8 @@ pub(super) fn apply_rc_entry(config: &mut RegistryConfig, key: &str, value: Stri
         }
         _ => {}
     }
+
+    RcEntryEffect::Other
 }
 
 fn is_enabled(value: &str) -> bool {

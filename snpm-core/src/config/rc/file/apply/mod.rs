@@ -7,7 +7,7 @@ use super::parse::parse_rc_entry;
 use std::fs;
 use std::path::Path;
 
-use entries::apply_rc_entry;
+use entries::{RcEntryEffect, apply_rc_entry};
 
 pub fn apply_rc_file(path: &Path, config: &mut RegistryConfig) {
     if !path.is_file() {
@@ -31,15 +31,11 @@ pub fn apply_rc_file(path: &Path, config: &mut RegistryConfig) {
             continue;
         };
 
-        if !value.is_empty() {
-            match key {
-                "registry" => declared_registry = true,
-                "_authToken" | "_auth" => declared_default_token = true,
-                _ => {}
-            }
+        match apply_rc_entry(config, key, value) {
+            RcEntryEffect::SetRegistry => declared_registry = true,
+            RcEntryEffect::SetDefaultToken => declared_default_token = true,
+            RcEntryEffect::Other => {}
         }
-
-        apply_rc_entry(config, key, value);
     }
 
     rebind_default_auth_token(config, declared_registry, declared_default_token);

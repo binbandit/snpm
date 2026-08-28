@@ -312,3 +312,22 @@ fn test_package_json_workspaces_object_with_named_catalogs() {
 
     fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn settings_only_workspace_file_parses_without_packages() {
+    // pnpm 10 writes a `pnpm-workspace.yaml` holding only settings - this is
+    // exactly what `pnpm approve-builds` leaves behind - and it must not be
+    // read as a malformed workspace.
+    let dir = temp_dir("settings_only_workspace");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(
+        dir.join("pnpm-workspace.yaml"),
+        "onlyBuiltDependencies:\n  - esbuild\n",
+    )
+    .unwrap();
+
+    let config = super::config::read_config(&dir.join("pnpm-workspace.yaml")).unwrap();
+
+    assert!(config.packages.is_empty());
+    assert_eq!(config.only_built_dependencies, vec!["esbuild".to_string()]);
+}

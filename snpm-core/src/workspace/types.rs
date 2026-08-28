@@ -6,6 +6,10 @@ use std::path::{Path, PathBuf};
 
 #[derive(Debug, Deserialize)]
 pub struct WorkspaceConfig {
+    /// Optional: a `pnpm-workspace.yaml` carrying only settings is normal from
+    /// pnpm 10 on - `pnpm approve-builds` writes exactly that - and means the
+    /// root is a single project, not a workspace with no members.
+    #[serde(default)]
     pub packages: Vec<String>,
     #[serde(default)]
     pub catalog: BTreeMap<String, String>,

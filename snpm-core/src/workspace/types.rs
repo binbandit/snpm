@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 pub struct WorkspaceConfig {
     /// Optional: a `pnpm-workspace.yaml` carrying only settings is normal from
     /// pnpm 10 on - `pnpm approve-builds` writes exactly that - and means the

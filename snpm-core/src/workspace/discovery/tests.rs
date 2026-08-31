@@ -331,3 +331,30 @@ fn settings_only_workspace_file_parses_without_packages() {
     assert!(config.packages.is_empty());
     assert_eq!(config.only_built_dependencies, vec!["esbuild".to_string()]);
 }
+
+#[test]
+fn workspace_file_overrides_and_patched_dependencies_are_parsed() {
+    // pnpm 10 records both here rather than in the root manifest. Parsing them
+    // and dropping them meant a security pin silently stopped applying.
+    let dir = temp_dir("workspace_overrides");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(
+        dir.join("pnpm-workspace.yaml"),
+        "overrides:\n  is-number: 7.0.0\npatchedDependencies:\n  is-odd@3.0.1: patches/is-odd.patch\n",
+    )
+    .unwrap();
+
+    let config = super::config::read_config(&dir.join("pnpm-workspace.yaml")).unwrap();
+
+    assert_eq!(
+        config.overrides.get("is-number").map(String::as_str),
+        Some("7.0.0")
+    );
+    assert_eq!(
+        config
+            .patched_dependencies
+            .get("is-odd@3.0.1")
+            .map(String::as_str),
+        Some("patches/is-odd.patch")
+    );
+}

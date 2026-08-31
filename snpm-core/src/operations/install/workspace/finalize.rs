@@ -169,6 +169,8 @@ mod tests {
                 make_project(project_b_root.clone(), "b"),
             ],
             config: crate::workspace::types::WorkspaceConfig {
+                overrides: Default::default(),
+                patched_dependencies: Default::default(),
                 packages: vec!["packages/*".to_string()],
                 catalog: BTreeMap::new(),
                 catalogs: BTreeMap::new(),

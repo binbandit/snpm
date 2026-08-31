@@ -30,6 +30,12 @@ pub(crate) fn merge_manifest_overrides(
 
     for (name, value) in &project.manifest.overrides {
         let Some(raw) = flat_override_range(value) else {
+            // A per-parent nested override has no flat equivalent. Saying so
+            // matters: `npm audit fix` writes overrides, and a pin that is
+            // dropped without a word looks exactly like one that applied.
+            crate::console::warn(&format!(
+                "override for {name} is scoped to a parent package, which snpm does not apply - the pin has no effect"
+            ));
             continue;
         };
         match resolve_override_reference(&raw, project) {
@@ -61,7 +67,24 @@ pub(crate) fn merge_manifest_overrides(
         }
     }
 
+    warn_on_unsupported_selectors(overrides);
+
     Ok(())
+}
+
+/// Warn about override keys snpm stores but can never match.
+///
+/// `parent>child` selectors are parent-scoped and have no flat equivalent, so
+/// they sit in the map matching nothing. Reporting them keeps a dropped pin
+/// from looking like an applied one.
+fn warn_on_unsupported_selectors(overrides: &BTreeMap<String, String>) {
+    for selector in overrides.keys() {
+        if selector.contains('>') {
+            crate::console::warn(&format!(
+                "override selector `{selector}` is scoped to a parent package, which snpm does not apply - the pin has no effect"
+            ));
+        }
+    }
 }
 
 /// Extract the flat override range for an npm `overrides` entry: a bare

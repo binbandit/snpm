@@ -27,6 +27,18 @@ pub(super) fn load_overrides(
 
     crate::operations::install::overrides::merge_manifest_overrides(project, &mut overrides)?;
 
+    if let Some(workspace) = workspace {
+        // pnpm 10 records these in `pnpm-workspace.yaml`; it wins over the
+        // deprecated manifest form when a project carries both.
+        overrides.extend(
+            workspace
+                .config
+                .overrides
+                .iter()
+                .map(|(name, range)| (name.clone(), range.clone())),
+        );
+    }
+
     Ok(overrides)
 }
 

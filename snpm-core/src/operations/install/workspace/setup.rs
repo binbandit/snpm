@@ -111,5 +111,15 @@ fn load_workspace_overrides(workspace: &Workspace) -> Result<BTreeMap<String, St
         )?;
     }
 
+    // pnpm 10 records these in `pnpm-workspace.yaml`; it wins over the
+    // deprecated manifest form when a project carries both.
+    overrides.extend(
+        workspace
+            .config
+            .overrides
+            .iter()
+            .map(|(name, range)| (name.clone(), range.clone())),
+    );
+
     Ok(overrides)
 }

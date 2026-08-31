@@ -11,6 +11,14 @@ pub struct WorkspaceConfig {
     /// root is a single project, not a workspace with no members.
     #[serde(default)]
     pub packages: Vec<String>,
+    /// pnpm 10 moved `overrides` out of the root manifest and into this file.
+    /// Reading only the manifest form meant a security pin recorded here was
+    /// parsed and then silently discarded.
+    #[serde(default)]
+    pub overrides: BTreeMap<String, String>,
+    /// Same move as `overrides`: pnpm 10 records patched dependencies here.
+    #[serde(default, rename = "patchedDependencies")]
+    pub patched_dependencies: BTreeMap<String, String>,
     #[serde(default)]
     pub catalog: BTreeMap<String, String>,
     #[serde(default)]

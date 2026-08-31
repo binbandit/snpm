@@ -9,6 +9,8 @@ use std::path::Path;
 pub(super) fn empty_workspace_config() -> WorkspaceConfig {
     WorkspaceConfig {
         packages: Vec::new(),
+        overrides: BTreeMap::new(),
+        patched_dependencies: BTreeMap::new(),
         catalog: BTreeMap::new(),
         catalogs: BTreeMap::new(),
         only_built_dependencies: Vec::new(),

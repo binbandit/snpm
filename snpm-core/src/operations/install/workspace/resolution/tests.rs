@@ -153,6 +153,8 @@ fn make_workspace(root: &Path) -> Workspace {
             },
         }],
         config: WorkspaceConfig {
+            overrides: Default::default(),
+            patched_dependencies: Default::default(),
             packages: Vec::new(),
             catalog: BTreeMap::new(),
             catalogs: BTreeMap::new(),

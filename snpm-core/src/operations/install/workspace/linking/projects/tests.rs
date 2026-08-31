@@ -21,6 +21,8 @@ fn collect_workspace_protocol_deps_filters_correctly() {
         root: PathBuf::from("/tmp"),
         projects: vec![workspace_project],
         config: WorkspaceConfig {
+            overrides: Default::default(),
+            patched_dependencies: Default::default(),
             packages: Vec::new(),
             catalog: BTreeMap::new(),
             catalogs: BTreeMap::new(),
@@ -76,6 +78,8 @@ fn collect_workspace_protocol_deps_includes_semver_matched_local_packages() {
         root: PathBuf::from("/tmp"),
         projects: vec![local_project],
         config: WorkspaceConfig {
+            overrides: Default::default(),
+            patched_dependencies: Default::default(),
             packages: Vec::new(),
             catalog: BTreeMap::new(),
             catalogs: BTreeMap::new(),

@@ -50,6 +50,8 @@ mod tests {
             root: PathBuf::from("/workspace"),
             projects: Vec::new(),
             config: WorkspaceConfig {
+                overrides: Default::default(),
+                patched_dependencies: Default::default(),
                 packages: Vec::new(),
                 catalog: BTreeMap::new(),
                 catalogs: BTreeMap::new(),
@@ -69,6 +71,8 @@ mod tests {
             root: PathBuf::from("/workspace"),
             projects: Vec::new(),
             config: WorkspaceConfig {
+                overrides: Default::default(),
+                patched_dependencies: Default::default(),
                 packages: Vec::new(),
                 catalog: BTreeMap::new(),
                 catalogs: BTreeMap::new(),

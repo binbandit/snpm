@@ -584,6 +584,8 @@ mod tests {
         let workspace = Workspace {
             root,
             config: WorkspaceConfig {
+                overrides: Default::default(),
+                patched_dependencies: Default::default(),
                 packages: vec![],
                 catalog: BTreeMap::new(),
                 catalogs: BTreeMap::new(),

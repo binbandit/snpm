@@ -90,6 +90,18 @@ impl<'a> ResolverContext<'a> {
             ensure_platform_compatible(name, range, &version_meta)?;
         }
 
+        if let Some(message) = version_meta.deprecated.as_deref() {
+            self.state
+                .record_deprecation(
+                    &PackageId {
+                        name: name.to_string(),
+                        version: version_meta.version.clone(),
+                    },
+                    message,
+                )
+                .await;
+        }
+
         // Identity is the *resolved* package, not the edge name: an
         // aliased dep ("foo": "npm:bar@^1") resolves to bar's content
         // and must be keyed as bar. Keying by the edge name would

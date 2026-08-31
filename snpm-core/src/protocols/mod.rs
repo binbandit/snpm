@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 
 pub fn registry_version_from_manifest(manifest: Manifest, dist_url: &str) -> RegistryVersion {
     RegistryVersion {
+        deprecated: None,
         version: manifest.version.unwrap_or_else(|| "0.0.0".to_string()),
         dependencies: manifest.dependencies,
         optional_dependencies: BTreeMap::new(),

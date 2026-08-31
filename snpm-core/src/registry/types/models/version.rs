@@ -35,6 +35,10 @@ pub struct RegistryVersion {
     pub libc: Vec<String>,
     #[serde(default)]
     pub bin: Option<serde_json::Value>,
+    /// The message npm attaches when a version is deprecated. Present on the
+    /// version, not the package, since a maintainer can deprecate one release.
+    #[serde(default)]
+    pub deprecated: Option<String>,
 }
 
 impl RegistryVersion {

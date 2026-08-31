@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 #[test]
 fn registry_version_has_bin_string() {
     let version = RegistryVersion {
+        deprecated: None,
         version: "1.0.0".to_string(),
         dependencies: BTreeMap::new(),
         optional_dependencies: BTreeMap::new(),
@@ -28,6 +29,7 @@ fn registry_version_has_bin_string() {
 #[test]
 fn registry_version_has_bin_null() {
     let version = RegistryVersion {
+        deprecated: None,
         version: "1.0.0".to_string(),
         dependencies: BTreeMap::new(),
         optional_dependencies: BTreeMap::new(),
@@ -50,6 +52,7 @@ fn registry_version_has_bin_null() {
 #[test]
 fn registry_version_has_bin_none() {
     let version = RegistryVersion {
+        deprecated: None,
         version: "1.0.0".to_string(),
         dependencies: BTreeMap::new(),
         optional_dependencies: BTreeMap::new(),
@@ -72,6 +75,7 @@ fn registry_version_has_bin_none() {
 #[test]
 fn registry_version_get_bundled_prefers_bundled_dependencies() {
     let version = RegistryVersion {
+        deprecated: None,
         version: "1.0.0".to_string(),
         dependencies: BTreeMap::new(),
         optional_dependencies: BTreeMap::new(),
@@ -98,6 +102,7 @@ fn registry_version_get_bundled_prefers_bundled_dependencies() {
 #[test]
 fn registry_version_get_bundled_falls_back_to_bundle() {
     let version = RegistryVersion {
+        deprecated: None,
         version: "1.0.0".to_string(),
         dependencies: BTreeMap::new(),
         optional_dependencies: BTreeMap::new(),

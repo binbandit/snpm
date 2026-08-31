@@ -81,6 +81,13 @@ where
         packages: state.take_packages().await,
     };
 
+    // Reported after resolution rather than as each version is picked: a
+    // package reached through several paths would otherwise warn several times,
+    // interleaved with progress output.
+    for (package, message) in state.take_deprecations().await {
+        console::warn(&format!("{package} is deprecated: {message}"));
+    }
+
     if let Err(error) = validate_peers(&graph) {
         if config.strict_peers {
             return Err(error);

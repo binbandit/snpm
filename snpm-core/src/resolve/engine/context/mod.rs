@@ -32,7 +32,7 @@ pub(in crate::resolve) struct ResolverContext<'a> {
     pub(in crate::resolve) workspace_sources: Option<&'a BTreeMap<String, String>>,
     pub(in crate::resolve) existing_graph: Option<&'a ResolutionGraph>,
     pub(in crate::resolve) offline_mode: OfflineMode,
-    pub(super) state: ResolverState,
+    pub(in crate::resolve) state: ResolverState,
     pub(super) prefetch_tx: mpsc::UnboundedSender<ResolvedPackage>,
     pub(super) metadata_prefetch_tx: mpsc::UnboundedSender<RegistryPrefetchRequest>,
 }

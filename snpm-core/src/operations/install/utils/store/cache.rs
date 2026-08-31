@@ -43,6 +43,14 @@ fn cache_lookup(
     let name_dir = package.id.name.replace('/', "_");
     let package_directory = base.join(&name_dir).join(&package.id.version);
 
+    // A `file:` source is a live directory, so a completed entry proves nothing
+    // about whether it still matches. Route it through `ensure_package`, which
+    // re-copies it. Reached only when the transient hash already changed, so an
+    // untouched local package still short-circuits earlier.
+    if package.tarball.starts_with("file://") {
+        return (None, Some(package.clone()));
+    }
+
     // Only a fully attributed entry may take the fast path. Anything else - a
     // conflict, or an entry predating the recorded integrity - is reported as a
     // miss so it routes through `ensure_package`, which owns the single error

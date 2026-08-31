@@ -9,6 +9,7 @@ use tempfile::tempdir;
 #[test]
 fn integrity_content_format() {
     let state = IntegrityState {
+        transient_hash: String::new(),
         lockfile_hash: "abc123".to_string(),
         patch_hash: "def456".to_string(),
     };
@@ -21,6 +22,7 @@ fn integrity_content_format() {
 #[test]
 fn legacy_integrity_content_format() {
     let state = IntegrityState {
+        transient_hash: String::new(),
         lockfile_hash: "abc123".to_string(),
         patch_hash: NO_PATCH_HASH.to_string(),
     };
@@ -34,6 +36,7 @@ fn write_and_check_integrity() {
     std::fs::create_dir_all(&node_modules).unwrap();
 
     let state = IntegrityState {
+        transient_hash: String::new(),
         lockfile_hash: "test-hash".to_string(),
         patch_hash: "test-patch".to_string(),
     };
@@ -49,6 +52,7 @@ fn check_integrity_returns_false_when_missing() {
     std::fs::create_dir_all(&node_modules).unwrap();
 
     let state = IntegrityState {
+        transient_hash: String::new(),
         lockfile_hash: "test-hash".to_string(),
         patch_hash: NO_PATCH_HASH.to_string(),
     };
@@ -63,6 +67,7 @@ fn check_integrity_accepts_legacy_format_when_no_patches() {
     std::fs::create_dir_all(&node_modules).unwrap();
 
     let state = IntegrityState {
+        transient_hash: String::new(),
         lockfile_hash: "test-hash".to_string(),
         patch_hash: NO_PATCH_HASH.to_string(),
     };
@@ -82,6 +87,7 @@ fn check_integrity_rejects_legacy_format_when_patches_exist() {
     std::fs::create_dir_all(&node_modules).unwrap();
 
     let state = IntegrityState {
+        transient_hash: String::new(),
         lockfile_hash: "test-hash".to_string(),
         patch_hash: "some-patch-hash".to_string(),
     };
@@ -101,6 +107,7 @@ fn check_integrity_rejects_wrong_hash() {
     std::fs::create_dir_all(&node_modules).unwrap();
 
     let state = IntegrityState {
+        transient_hash: String::new(),
         lockfile_hash: "correct-hash".to_string(),
         patch_hash: NO_PATCH_HASH.to_string(),
     };
@@ -118,6 +125,7 @@ fn write_integrity_skips_nonexistent_dir() {
     let dir = tempdir().unwrap();
     let node_modules = dir.path().join("nonexistent/node_modules");
     let state = IntegrityState {
+        transient_hash: String::new(),
         lockfile_hash: "hash".to_string(),
         patch_hash: NO_PATCH_HASH.to_string(),
     };

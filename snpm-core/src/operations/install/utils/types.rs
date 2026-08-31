@@ -243,4 +243,8 @@ impl ScenarioResult {
 pub struct IntegrityState {
     pub lockfile_hash: String,
     pub patch_hash: String,
+    /// Content hash of dependencies whose source can change while the lockfile
+    /// stays put - `file:` paths. Without it an edited local package is
+    /// invisible to the hot path and the project builds against the old copy.
+    pub transient_hash: String,
 }

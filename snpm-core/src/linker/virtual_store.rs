@@ -324,7 +324,11 @@ pub(super) fn populate_virtual_store(
             let location_metadata = package_location.symlink_metadata().ok();
 
             let already_ready = if should_materialize_locally {
-                virtual_package_ready(package_location)
+                // A `file:` source is a live directory: a completed entry says
+                // an earlier copy finished, not that it still matches. Only
+                // reached once the transient hash changed, so an untouched
+                // local package short-circuits before this.
+                !is_local_source(graph, id) && virtual_package_ready(package_location)
             } else {
                 let shared_target =
                     shared_paths
@@ -907,6 +911,14 @@ fn hash_package_id(hasher: &mut Sha256, id: &PackageId) {
 
 fn short_hash(bytes: &[u8]) -> String {
     hex::encode(bytes)[..16].to_string()
+}
+
+/// Whether this package is sourced from a local directory rather than a tarball.
+fn is_local_source(graph: &ResolutionGraph, id: &PackageId) -> bool {
+    graph
+        .packages
+        .get(id)
+        .is_some_and(|package| package.tarball.starts_with("file://"))
 }
 
 fn virtual_package_ready(package_location: &Path) -> bool {

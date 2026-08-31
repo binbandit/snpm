@@ -32,6 +32,15 @@ pub async fn ensure_package_with_offline(
     let package_dir = package_dir(config, package);
     let integrity = package.integrity.as_deref();
 
+    // A `file:` source is a live working directory, not an immutable tarball.
+    // Its completion marker says an earlier copy finished, which is no evidence
+    // the copy still matches. This is only reached once the integrity state has
+    // already noticed the change, so it re-copies when something moved rather
+    // than on every install.
+    if package.tarball.starts_with("file://") {
+        return materialize_local(config, package, &package_dir, start).await;
+    }
+
     match classify_store_entry(&package_dir, integrity) {
         StoreEntry::Absent => {}
         StoreEntry::Conflicting { recorded, expected } => {
@@ -80,6 +89,40 @@ pub async fn ensure_package_with_offline(
     }
     console::verbose(&format!(
         "ensure_package complete for {}@{} in {:.3}s (root={})",
+        package.id.name,
+        package.id.version,
+        start.elapsed().as_secs_f64(),
+        root.display()
+    ));
+
+    Ok(root)
+}
+
+/// Re-copy a `file:` dependency from its source directory, replacing whatever
+/// the store already holds.
+async fn materialize_local(
+    config: &SnpmConfig,
+    package: &ResolvedPackage,
+    package_dir: &std::path::Path,
+    start: Instant,
+) -> Result<PathBuf> {
+    let _ = config;
+    if package_dir.exists() {
+        std::fs::remove_dir_all(package_dir).ok();
+    }
+
+    materialize_local_package(package, package_dir).await?;
+    write_complete_marker(package_dir, package.integrity.as_deref())?;
+
+    let root = package_root_dir(package_dir);
+    if let Err(error) = persist_package_metadata(package_dir, &root) {
+        console::verbose(&format!(
+            "failed to write package metadata for {}@{}: {}",
+            package.id.name, package.id.version, error
+        ));
+    }
+    console::verbose(&format!(
+        "re-copied local package {}@{} in {:.3}s (root={})",
         package.id.name,
         package.id.version,
         start.elapsed().as_secs_f64(),

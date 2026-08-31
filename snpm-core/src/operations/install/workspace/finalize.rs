@@ -92,6 +92,7 @@ fn write_project_integrity_files(
 ) -> Result<()> {
     for project in &workspace.projects {
         let project_integrity = IntegrityState {
+            transient_hash: String::new(),
             lockfile_hash: workspace_integrity.lockfile_hash.clone(),
             patch_hash: compute_project_patch_hash(project)?,
         };

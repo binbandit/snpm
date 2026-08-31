@@ -25,16 +25,21 @@ pub(super) fn load_projects(
         let pattern_path = root.join(pattern);
         let pattern = pattern_path.to_string_lossy().to_string();
 
-        for entry in glob::glob(&pattern).map_err(|error| SnpmError::WorkspaceConfig {
-            path: root.to_path_buf(),
-            reason: error.to_string(),
-        })? {
+        for entry in
+            glob::glob_with(&pattern, GLOB_OPTIONS).map_err(|error| SnpmError::WorkspaceConfig {
+                path: root.to_path_buf(),
+                reason: error.to_string(),
+            })?
+        {
             let path = entry.map_err(|error| SnpmError::WorkspaceConfig {
                 path: root.to_path_buf(),
                 reason: error.to_string(),
             })?;
 
-            if path.is_dir() && !is_excluded(&path, &exclusions) {
+            if path.is_dir()
+                && !is_ignored_location(root, &path)
+                && !is_excluded(&path, &exclusions)
+            {
                 let manifest_path = path.join("package.json");
                 if manifest_path.is_file() {
                     push_project(&manifest_path, &mut projects, &mut seen_manifests)?;
@@ -66,6 +71,33 @@ fn build_exclusion_patterns(root: &Path, packages: &[String]) -> Result<Vec<glob
     }
 
     Ok(exclusions)
+}
+
+/// Glob behaviour for workspace patterns.
+///
+/// `require_literal_leading_dot` keeps `*` from matching `.git`, `.cache` and
+/// friends; the default lets a bare `*` pattern pull dot-directories in as
+/// workspace members.
+const GLOB_OPTIONS: glob::MatchOptions = glob::MatchOptions {
+    case_sensitive: true,
+    require_literal_separator: false,
+    require_literal_leading_dot: true,
+};
+
+/// Directory names a workspace pattern must never descend into.
+///
+/// `packages/**` otherwise matches every installed dependency once anything has
+/// been installed, so each one is enumerated as a workspace project.
+const IGNORED_DIRECTORIES: [&str; 3] = ["node_modules", ".git", ".snpm"];
+
+fn is_ignored_location(root: &Path, path: &Path) -> bool {
+    let Ok(relative) = path.strip_prefix(root) else {
+        return false;
+    };
+
+    relative.components().any(|component| {
+        IGNORED_DIRECTORIES.contains(&component.as_os_str().to_string_lossy().as_ref())
+    })
 }
 
 fn is_excluded(path: &Path, exclusions: &[glob::Pattern]) -> bool {

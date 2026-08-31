@@ -358,3 +358,105 @@ fn workspace_file_overrides_and_patched_dependencies_are_parsed() {
         Some("patches/is-odd.patch")
     );
 }
+
+#[test]
+fn workspace_globs_do_not_descend_into_node_modules() {
+    // `packages/**` otherwise enumerates every installed dependency as a
+    // workspace project as soon as anything has been installed.
+    let dir = temp_dir("workspace_glob_node_modules");
+    fs::create_dir_all(dir.join("packages/a/node_modules/sneaky")).unwrap();
+    fs::write(
+        dir.join("package.json"),
+        r#"{"name":"root","version":"1.0.0"}"#,
+    )
+    .unwrap();
+    fs::write(
+        dir.join("pnpm-workspace.yaml"),
+        "packages:\n  - \"packages/**\"\n",
+    )
+    .unwrap();
+    fs::write(
+        dir.join("packages/a/package.json"),
+        r#"{"name":"pkg-a","version":"1.0.0"}"#,
+    )
+    .unwrap();
+    fs::write(
+        dir.join("packages/a/node_modules/sneaky/package.json"),
+        r#"{"name":"sneaky","version":"9.9.9"}"#,
+    )
+    .unwrap();
+
+    let workspace = crate::Workspace::discover(&dir).unwrap().unwrap();
+    let names: Vec<&str> = workspace
+        .projects
+        .iter()
+        .filter_map(|project| project.manifest.name.as_deref())
+        .collect();
+
+    assert!(names.contains(&"pkg-a"), "{names:?}");
+    assert!(!names.contains(&"sneaky"), "{names:?}");
+}
+
+#[test]
+fn a_wildcard_does_not_match_dot_directories() {
+    let dir = temp_dir("workspace_glob_dotdir");
+    fs::create_dir_all(dir.join(".hidden-pkg")).unwrap();
+    fs::create_dir_all(dir.join("visible")).unwrap();
+    fs::write(
+        dir.join("package.json"),
+        r#"{"name":"root","version":"1.0.0"}"#,
+    )
+    .unwrap();
+    fs::write(dir.join("pnpm-workspace.yaml"), "packages:\n  - \"*\"\n").unwrap();
+    fs::write(
+        dir.join(".hidden-pkg/package.json"),
+        r#"{"name":"hidden","version":"1.0.0"}"#,
+    )
+    .unwrap();
+    fs::write(
+        dir.join("visible/package.json"),
+        r#"{"name":"visible","version":"1.0.0"}"#,
+    )
+    .unwrap();
+
+    let workspace = crate::Workspace::discover(&dir).unwrap().unwrap();
+    let names: Vec<&str> = workspace
+        .projects
+        .iter()
+        .filter_map(|project| project.manifest.name.as_deref())
+        .collect();
+
+    assert!(names.contains(&"visible"), "{names:?}");
+    assert!(!names.contains(&"hidden"), "{names:?}");
+}
+
+#[test]
+fn an_explicitly_listed_dot_directory_is_still_a_member() {
+    // Only wildcards are restricted; naming the directory is an opt-in.
+    let dir = temp_dir("workspace_glob_explicit_dotdir");
+    fs::create_dir_all(dir.join(".hidden-pkg")).unwrap();
+    fs::write(
+        dir.join("package.json"),
+        r#"{"name":"root","version":"1.0.0"}"#,
+    )
+    .unwrap();
+    fs::write(
+        dir.join("pnpm-workspace.yaml"),
+        "packages:\n  - \".hidden-pkg\"\n",
+    )
+    .unwrap();
+    fs::write(
+        dir.join(".hidden-pkg/package.json"),
+        r#"{"name":"hidden","version":"1.0.0"}"#,
+    )
+    .unwrap();
+
+    let workspace = crate::Workspace::discover(&dir).unwrap().unwrap();
+    let names: Vec<&str> = workspace
+        .projects
+        .iter()
+        .filter_map(|project| project.manifest.name.as_deref())
+        .collect();
+
+    assert!(names.contains(&"hidden"), "{names:?}");
+}

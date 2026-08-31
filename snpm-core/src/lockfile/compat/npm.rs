@@ -93,6 +93,19 @@ pub(super) fn read(path: &Path, config: &SnpmConfig) -> Result<Lockfile> {
         )?
     };
 
+    // Git entries were dropped above because npm's `resolved` cannot be turned
+    // into a tarball. Any root edge still pointing at one has to go too, or the
+    // lockfile references a package it does not define. Dropping the edge is
+    // what lets the manifest specifier drive a real resolve.
+    let mut root = root;
+    root.dependencies.retain(|name, dependency| {
+        let Some(version) = dependency.version.as_deref() else {
+            return true;
+        };
+        let resolved_name = dependency.package.as_deref().unwrap_or(name);
+        packages.contains_key(&package_key(resolved_name, version))
+    });
+
     Ok(Lockfile {
         version: 1,
         root,
@@ -608,11 +621,17 @@ fn build_packages(
             }
         }
 
+        let Some(tarball) = build_package_tarball(project_root, config, entry, raw) else {
+            // A git dependency: left out so the manifest specifier drives a real
+            // resolve instead of a fabricated registry URL.
+            continue;
+        };
+
         let lock_package = LockPackage {
             platform: Default::default(),
             name: entry.name.clone(),
             version: entry.version.clone(),
-            tarball: build_package_tarball(project_root, config, entry, raw),
+            tarball,
             integrity: raw.integrity.clone(),
             dependencies,
             peer_dependencies: super::required_peer_dependencies_with_meta(
@@ -648,30 +667,59 @@ fn build_packages(
     Ok(packages)
 }
 
+/// The tarball for a migrated `package-lock.json` entry, or `None` when the
+/// entry cannot be represented and must be resolved afresh.
+///
+/// The `None` case exists for git dependencies. npm records them as
+/// `git+ssh://…#<sha>` in `resolved` and writes no integrity, so deriving a
+/// registry URL from the bare name and version would hand back whatever is
+/// published on the public registry under that name - a different package, with
+/// nothing to catch it. The manifest still carries the real specifier, so
+/// dropping the entry lets the git protocol resolve it properly.
 fn build_package_tarball(
     project_root: &Path,
     config: &SnpmConfig,
     entry: &PackageEntry,
     raw: &RawNpmPackage,
-) -> String {
+) -> Option<String> {
     if let Some(resolved) = raw.resolved.as_deref() {
+        // Tested first: `github:acme/pkg#v1` otherwise reads as a relative path,
+        // and `https://github.com/acme/pkg.git` otherwise reads as a tarball URL.
+        if is_git_resolved(resolved) {
+            return None;
+        }
+
         if resolved.starts_with("http://") || resolved.starts_with("https://") {
-            return resolved.to_string();
+            return Some(resolved.to_string());
         }
 
         if let Some(file_url) = local_file_url(project_root, resolved) {
-            return file_url;
+            return Some(file_url);
         }
     }
 
     if !contains_node_modules(&entry.install_path) {
-        return format!(
+        return Some(format!(
             "file://{}",
             project_root.join(&entry.install_path).display()
-        );
+        ));
     }
 
-    derive_registry_tarball(config, &entry.name, &entry.version).unwrap_or_default()
+    derive_registry_tarball(config, &entry.name, &entry.version)
+}
+
+/// Whether npm's `resolved` names a git source rather than a tarball.
+///
+/// Mirrors the guard the pnpm, bun and yarn readers already apply; this reader
+/// was the only one without it.
+fn is_git_resolved(resolved: &str) -> bool {
+    resolved.starts_with("git:")
+        || resolved.starts_with("git+")
+        || resolved.starts_with("github:")
+        || resolved.starts_with("gitlab:")
+        || resolved.starts_with("bitbucket:")
+        || resolved.contains(".git#")
+        || resolved.ends_with(".git")
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1757,5 +1805,108 @@ mod tests {
             error,
             crate::SnpmError::Lockfile { reason, .. } if reason.contains("lockfileVersion 99")
         ));
+    }
+}
+
+#[cfg(test)]
+mod git_migration_tests {
+    use super::read;
+    use crate::config::SnpmConfig;
+
+    use std::fs;
+
+    fn test_config() -> SnpmConfig {
+        SnpmConfig {
+            registry_concurrency: 16,
+            ..SnpmConfig::for_tests()
+        }
+    }
+
+    fn lockfile_with_resolved(resolved: &str) -> String {
+        format!(
+            r#"{{
+  "name": "app",
+  "version": "1.0.0",
+  "lockfileVersion": 3,
+  "packages": {{
+    "": {{
+      "name": "app",
+      "version": "1.0.0",
+      "dependencies": {{ "pkg": "github:acme/pkg#v1", "lodash": "^4.17.21" }}
+    }},
+    "node_modules/pkg": {{
+      "version": "1.0.0",
+      "resolved": "{resolved}"
+    }},
+    "node_modules/lodash": {{
+      "version": "4.17.21",
+      "resolved": "https://registry.npmjs.org/lodash/-/lodash-4.17.21.tgz",
+      "integrity": "sha512-abc"
+    }}
+  }}
+}}"#
+        )
+    }
+
+    /// npm records a git dependency's source in `resolved` and writes no
+    /// integrity for it. Deriving a registry tarball from the bare name and
+    /// version would install whatever the public registry publishes under that
+    /// name, and nothing would catch the substitution.
+    #[test]
+    fn a_git_resolved_entry_is_never_turned_into_a_registry_tarball() {
+        for resolved in [
+            "git+ssh://git@github.com/acme/pkg.git#0000000000000000000000000000000000000000",
+            "git+https://github.com/acme/pkg.git#v1",
+            "git://github.com/acme/pkg.git",
+            "github:acme/pkg#v1",
+            "https://github.com/acme/pkg.git",
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("package-lock.json");
+            fs::write(&path, lockfile_with_resolved(resolved)).unwrap();
+
+            let lockfile = read(&path, &test_config()).unwrap();
+
+            assert!(
+                !lockfile.packages.contains_key("pkg@1.0.0"),
+                "{resolved} was migrated instead of left to re-resolve"
+            );
+            for package in lockfile.packages.values() {
+                assert!(
+                    !package.tarball.contains("registry.npmjs.org/pkg"),
+                    "{resolved} produced a registry tarball: {}",
+                    package.tarball
+                );
+            }
+            // The dangling root edge goes with it, or the lockfile references a
+            // package it does not define.
+            assert!(
+                !lockfile.root.dependencies.contains_key("pkg"),
+                "{resolved} left a root edge pointing at a dropped package"
+            );
+        }
+    }
+
+    #[test]
+    fn a_registry_entry_alongside_a_git_one_still_migrates() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("package-lock.json");
+        fs::write(
+            &path,
+            lockfile_with_resolved("git+ssh://git@github.com/acme/pkg.git#v1"),
+        )
+        .unwrap();
+
+        let lockfile = read(&path, &test_config()).unwrap();
+
+        let lodash = lockfile
+            .packages
+            .get("lodash@4.17.21")
+            .expect("registry dependency should still migrate");
+        assert_eq!(
+            lodash.tarball,
+            "https://registry.npmjs.org/lodash/-/lodash-4.17.21.tgz"
+        );
+        assert!(lockfile.root.dependencies.contains_key("lodash"));
     }
 }

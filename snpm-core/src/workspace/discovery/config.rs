@@ -8,6 +8,7 @@ use std::path::Path;
 
 pub(super) fn empty_workspace_config() -> WorkspaceConfig {
     WorkspaceConfig {
+        tasks: Default::default(),
         packages: Vec::new(),
         overrides: BTreeMap::new(),
         patched_dependencies: BTreeMap::new(),

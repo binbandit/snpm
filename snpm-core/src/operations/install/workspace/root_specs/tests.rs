@@ -19,6 +19,7 @@ fn make_workspace_with_project(name: &str, version: Option<&str>) -> Workspace {
         root: dir,
         projects: vec![project],
         config: crate::workspace::types::WorkspaceConfig {
+            tasks: Default::default(),
             overrides: Default::default(),
             patched_dependencies: Default::default(),
             packages: Vec::new(),

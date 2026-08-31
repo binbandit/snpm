@@ -1180,6 +1180,7 @@ mod tests {
             root: PathBuf::from("/tmp/workspace"),
             projects: Vec::new(),
             config: WorkspaceConfig {
+                tasks: Default::default(),
                 overrides: Default::default(),
                 patched_dependencies: Default::default(),
                 packages: Vec::new(),

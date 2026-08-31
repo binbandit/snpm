@@ -19,6 +19,10 @@ pub struct WorkspaceConfig {
     /// Same move as `overrides`: pnpm 10 records patched dependencies here.
     #[serde(default, rename = "patchedDependencies")]
     pub patched_dependencies: BTreeMap<String, String>,
+    /// The `tasks` section: a script name mapped to how it should be
+    /// scheduled across the workspace.
+    #[serde(default)]
+    pub tasks: BTreeMap<String, TaskSettings>,
     #[serde(default)]
     pub catalog: BTreeMap<String, String>,
     #[serde(default)]
@@ -35,6 +39,39 @@ pub struct WorkspaceConfig {
     pub disable_global_virtual_store_for_packages: Option<Vec<String>>,
     #[serde(default)]
     pub hoisting: Option<String>,
+}
+
+/// One entry in the `tasks` section. The key is a script name, so `snpm run -r
+/// <name>` runs that script in every selected project, ordered by these rules.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TaskSettings {
+    /// How many copies of this task may run at once. `None` leaves it to the
+    /// scheduler's default.
+    #[serde(default)]
+    pub concurrency: Option<usize>,
+    /// What must finish before this task may start. `^name` names the task in
+    /// each of the project's workspace dependencies; a bare `name` names the
+    /// task in the same project.
+    ///
+    /// `None` and `Some(vec![])` are deliberately different. A task the section
+    /// never mentions defaults to depending on itself upstream (`^<own name>`),
+    /// which is what makes `build` wait for its dependencies without anyone
+    /// writing it down. An entry that exists but omits `dependsOn` declares an
+    /// empty list: it depends on nothing and may start immediately.
+    #[serde(default)]
+    pub depends_on: Option<Vec<String>>,
+}
+
+impl TaskSettings {
+    /// The dependency list for a task named `task`, applying the default that
+    /// only holds for a task with no entry at all.
+    pub fn effective_depends_on(settings: Option<&Self>, task: &str) -> Vec<String> {
+        match settings {
+            Some(settings) => settings.depends_on.clone().unwrap_or_default(),
+            None => vec![format!("^{task}")],
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]

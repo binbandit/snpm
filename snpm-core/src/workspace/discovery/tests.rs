@@ -460,3 +460,42 @@ fn an_explicitly_listed_dot_directory_is_still_a_member() {
 
     assert!(names.contains(&"hidden"), "{names:?}");
 }
+
+#[test]
+fn the_tasks_section_is_parsed() {
+    let dir = temp_dir("workspace_tasks");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(
+        dir.join("pnpm-workspace.yaml"),
+        "packages:\n  - \"packages/*\"\ntasks:\n  build:\n    dependsOn: [\"^build\"]\n    concurrency: 4\n  lint:\n    dependsOn: []\n",
+    )
+    .unwrap();
+
+    let config = super::config::read_config(&dir.join("pnpm-workspace.yaml")).unwrap();
+
+    let build = config.tasks.get("build").unwrap();
+    assert_eq!(build.concurrency, Some(4));
+    assert_eq!(
+        build.depends_on.as_deref(),
+        Some(&["^build".to_string()][..])
+    );
+
+    // Present but with `dependsOn` omitted means "depends on nothing", which is
+    // not the same as having no entry at all.
+    let lint = config.tasks.get("lint").unwrap();
+    assert_eq!(lint.depends_on.as_deref(), Some(&[][..]));
+}
+
+#[test]
+fn a_task_with_no_entry_defaults_to_its_own_upstream_task() {
+    use crate::workspace::types::TaskSettings;
+
+    // The default that makes `build` wait for dependencies without anyone
+    // writing it down.
+    assert_eq!(
+        TaskSettings::effective_depends_on(None, "build"),
+        vec!["^build".to_string()]
+    );
+    // An entry that exists but omits `dependsOn` depends on nothing.
+    assert!(TaskSettings::effective_depends_on(Some(&TaskSettings::default()), "build").is_empty());
+}

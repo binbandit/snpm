@@ -212,6 +212,7 @@ mod tests {
             root: PathBuf::from("/ws"),
             projects: vec![project],
             config: WorkspaceConfig {
+                tasks: Default::default(),
                 overrides: Default::default(),
                 patched_dependencies: Default::default(),
                 packages: Vec::new(),

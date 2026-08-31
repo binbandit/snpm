@@ -142,6 +142,7 @@ mod tests {
             root: dir.path().to_path_buf(),
             projects: vec![make_project(dep_root.clone(), "dep")],
             config: WorkspaceConfig {
+                tasks: Default::default(),
                 overrides: Default::default(),
                 patched_dependencies: Default::default(),
                 packages: vec!["*".to_string()],

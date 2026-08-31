@@ -584,6 +584,7 @@ mod tests {
         let workspace = Workspace {
             root,
             config: WorkspaceConfig {
+                tasks: Default::default(),
                 overrides: Default::default(),
                 patched_dependencies: Default::default(),
                 packages: vec![],

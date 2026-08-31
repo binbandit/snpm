@@ -77,6 +77,7 @@ fn populate_virtual_store_keeps_workspace_configured_root_packages_local() {
         root: dir.path().join("workspace"),
         projects: Vec::new(),
         config: WorkspaceConfig {
+            tasks: Default::default(),
             overrides: Default::default(),
             patched_dependencies: Default::default(),
             packages: Vec::new(),

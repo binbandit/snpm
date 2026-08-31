@@ -177,6 +177,7 @@ mod tests {
                 make_project(project_b_root.clone(), "b"),
             ],
             config: crate::workspace::types::WorkspaceConfig {
+                tasks: Default::default(),
                 overrides: Default::default(),
                 patched_dependencies: Default::default(),
                 packages: vec!["packages/*".to_string()],

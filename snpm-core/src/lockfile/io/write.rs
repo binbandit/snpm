@@ -5,7 +5,6 @@ use crate::resolve::ResolutionGraph;
 use crate::{Result, SnpmError};
 
 use std::collections::BTreeMap;
-use std::fs;
 use std::path::Path;
 
 pub fn write(
@@ -26,16 +25,15 @@ pub fn write(
         source,
     })?;
 
-    fs::write(path, &data).map_err(|source| SnpmError::WriteFile {
-        path: path.to_path_buf(),
-        source,
-    })?;
+    // The lockfile is committed, so a half-written one is a corrupt artifact
+    // in someone's repository rather than a cache that rebuilds itself.
+    crate::atomic::write(path, data.as_bytes())?;
 
     // Write the binary sidecar next to the YAML. We intentionally swallow any
     // error from this path: the sidecar is a fast-load cache and never the
     // source of truth. A read can always fall back to the YAML.
     if let Some(bytes) = encode_sidecar(&lockfile, yaml_hash(data.as_bytes())) {
-        let _ = fs::write(sidecar_path(path), bytes);
+        let _ = crate::atomic::write(&sidecar_path(path), &bytes);
     }
 
     Ok(())

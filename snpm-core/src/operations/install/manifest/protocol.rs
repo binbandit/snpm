@@ -28,7 +28,7 @@ pub fn is_special_protocol_spec(spec: &str) -> bool {
         || is_git_spec(spec)
 }
 
-fn is_git_spec(spec: &str) -> bool {
+pub(crate) fn is_git_spec(spec: &str) -> bool {
     spec.starts_with("git:")
         || spec.starts_with("git+")
         || spec.starts_with("github:")

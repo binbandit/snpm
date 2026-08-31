@@ -28,6 +28,19 @@ pub fn parse_requested_with_protocol(
 }
 
 pub fn parse_requested_spec(spec: &str) -> ParsedSpec {
+    // Tested before anything splits on `:`. A git spec is a whole location, not
+    // a `protocol:name` pair: splitting `github:owner/repo` leaves `owner/repo`
+    // as a package name and sends it to the registry, which 404s. The manifest
+    // path already classified these with `is_git_spec`; using one classifier
+    // for one grammar is the point.
+    if super::protocol::is_git_spec(spec) {
+        return ParsedSpec {
+            name: git_package_name(spec),
+            range: spec.to_string(),
+            protocol: Some("git".to_string()),
+        };
+    }
+
     // `alias@npm:real@range` (and jsr aliases) keep the alias as the
     // dependency name and the whole `npm:...` tail as its range — the
     // same shape a manifest alias entry uses. Without this, the text
@@ -49,6 +62,29 @@ pub fn parse_requested_spec(spec: &str) -> ParsedSpec {
         range,
         protocol,
     }
+}
+
+/// A provisional dependency name for a git spec, taken from the repository
+/// path.
+///
+/// The authoritative name is the one in the cloned package's manifest, and the
+/// manifest is written after resolution, so this only has to be good enough to
+/// resolve with. The repository's last path segment is what it almost always
+/// turns out to be.
+fn git_package_name(spec: &str) -> String {
+    let without_committish = spec.split('#').next().unwrap_or(spec);
+    let without_query = without_committish
+        .split('?')
+        .next()
+        .unwrap_or(without_committish);
+
+    without_query
+        .trim_end_matches('/')
+        .rsplit(['/', ':'])
+        .find(|segment| !segment.is_empty())
+        .unwrap_or(without_query)
+        .trim_end_matches(".git")
+        .to_string()
 }
 
 fn split_alias_spec(spec: &str) -> Option<(String, String)> {
@@ -169,5 +205,50 @@ mod tests {
         assert_eq!(parsed.protocol.as_deref(), Some("npm"));
         assert_eq!(parsed.name, "@scope/pkg");
         assert_eq!(parsed.range, "^1.0.0");
+    }
+}
+
+#[cfg(test)]
+mod git_spec_tests {
+    use super::parse_requested_spec;
+
+    /// Every one of these used to be split on the first `:`, which left the
+    /// repository path as a package name and sent it to the registry.
+    #[test]
+    fn git_specs_keep_the_whole_location_as_the_range() {
+        for (spec, expected_name) in [
+            ("github:jonschlinkert/is-odd", "is-odd"),
+            ("github:acme/pkg#v1.2.3", "pkg"),
+            ("gitlab:acme/pkg", "pkg"),
+            ("bitbucket:acme/pkg", "pkg"),
+            ("git+https://github.com/acme/pkg.git", "pkg"),
+            ("git+https://github.com/acme/pkg.git#v1", "pkg"),
+            ("git+ssh://git@github.com/acme/pkg.git#v1", "pkg"),
+            ("git://github.com/acme/pkg.git", "pkg"),
+        ] {
+            let parsed = parse_requested_spec(spec);
+            assert_eq!(parsed.name, expected_name, "name for {spec}");
+            assert_eq!(parsed.range, spec, "range for {spec}");
+            assert_eq!(
+                parsed.protocol.as_deref(),
+                Some("git"),
+                "protocol for {spec}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_registry_spec_is_unaffected() {
+        let parsed = parse_requested_spec("lodash@^4.0.0");
+        assert_eq!(parsed.name, "lodash");
+        assert_eq!(parsed.range, "^4.0.0");
+        assert!(parsed.protocol.is_none());
+    }
+
+    #[test]
+    fn an_alias_spec_is_unaffected() {
+        let parsed = parse_requested_spec("my-alias@npm:lodash@^4.0.0");
+        assert_eq!(parsed.name, "my-alias");
+        assert_eq!(parsed.range, "npm:lodash@^4.0.0");
     }
 }

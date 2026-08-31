@@ -191,7 +191,7 @@ fn read_falls_back_to_yaml_when_sidecar_is_stale() {
     write(&path, &graph, &BTreeMap::new()).unwrap();
 
     // Hand-edit the YAML so its hash no longer matches the sidecar. The
-    // sidecar's bincode payload still describes the original tarball; the
+    // sidecar's postcard payload still describes the original tarball; the
     // YAML now describes a different one. After invalidation, read() should
     // surface the YAML's view.
     let yaml = std::fs::read_to_string(&path).unwrap();
@@ -395,4 +395,60 @@ fn lockfile_to_graph(lockfile: &crate::lockfile::types::Lockfile) -> ResolutionG
         },
         packages,
     }
+}
+
+#[test]
+fn read_heals_a_sidecar_written_by_an_older_format_version() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("snpm-lock.yaml");
+    let data = "version: 1\nroot:\n  dependencies: {}\npackages: {}\n";
+    std::fs::write(&path, data).unwrap();
+
+    // A sidecar carrying a superseded format version, exactly what an
+    // install from an older snpm leaves behind.
+    let sidecar = path.with_extension("bin");
+    let mut stale = Vec::new();
+    stale.extend_from_slice(b"SNPB");
+    stale.extend_from_slice(&0_u32.to_le_bytes());
+    stale.extend_from_slice(&[0_u8; 32]);
+    stale.extend_from_slice(b"payload from a format we no longer read");
+    std::fs::write(&sidecar, &stale).unwrap();
+
+    // The stale sidecar is ignored in favour of the YAML...
+    let lockfile = read(&path).unwrap();
+    assert_eq!(lockfile.version, 1);
+
+    // ...and rewritten, so the next read is served from the sidecar again
+    // rather than parsing YAML forever.
+    let healed = std::fs::read(&sidecar).unwrap();
+    assert_ne!(healed, stale, "stale sidecar should have been rewritten");
+    assert_eq!(&healed[..4], b"SNPB");
+    assert!(read(&path).is_ok());
+
+    // No temp files left behind by the atomic write.
+    let strays: Vec<_> = std::fs::read_dir(dir.path())
+        .unwrap()
+        .filter_map(|entry| entry.ok())
+        .map(|entry| entry.file_name())
+        .filter(|name| name.to_string_lossy().ends_with(".tmp"))
+        .collect();
+    assert!(strays.is_empty(), "left temp files behind: {strays:?}");
+}
+
+#[test]
+fn read_does_not_create_a_sidecar_that_never_existed() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("snpm-lock.yaml");
+    std::fs::write(
+        &path,
+        "version: 1\nroot:\n  dependencies: {}\npackages: {}\n",
+    )
+    .unwrap();
+
+    read(&path).unwrap();
+
+    assert!(
+        !path.with_extension("bin").exists(),
+        "reading a lockfile should not create a sidecar where none existed"
+    );
 }

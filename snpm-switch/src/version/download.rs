@@ -86,7 +86,7 @@ fn verify_checksum(
 
     let checksum_text = response.text()?;
     let expected = parse_sha256_checksum(&checksum_text)?;
-    let actual = format!("{:x}", Sha256::digest(bytes));
+    let actual = hex::encode(Sha256::digest(bytes));
 
     if actual.eq_ignore_ascii_case(expected) {
         Ok(())

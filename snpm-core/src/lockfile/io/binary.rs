@@ -26,10 +26,11 @@ use crate::resolve::PlatformConstraints;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
+use std::fs;
 use std::path::{Path, PathBuf};
 
 const MAGIC: [u8; 4] = *b"SNPB";
-const FORMAT_VERSION: u32 = 4;
+const FORMAT_VERSION: u32 = 5;
 const HEADER_LEN: usize = 4 + 4 + 32;
 
 #[derive(Serialize, Deserialize)]
@@ -202,7 +203,7 @@ pub(super) fn yaml_hash(yaml_bytes: &[u8]) -> [u8; 32] {
 }
 
 pub(super) fn encode_sidecar(lockfile: &Lockfile, yaml_hash: [u8; 32]) -> Option<Vec<u8>> {
-    let body = bincode::serialize(&BinLockfile::from(lockfile)).ok()?;
+    let body = postcard::to_stdvec(&BinLockfile::from(lockfile)).ok()?;
     let mut out = Vec::with_capacity(HEADER_LEN + body.len());
     out.extend_from_slice(&MAGIC);
     out.extend_from_slice(&FORMAT_VERSION.to_le_bytes());
@@ -229,9 +230,28 @@ pub(super) fn decode_sidecar(bytes: &[u8], expected_yaml_hash: [u8; 32]) -> Opti
     if stored_hash != expected_yaml_hash {
         return None;
     }
-    bincode::deserialize::<BinLockfile>(&bytes[HEADER_LEN..])
+    postcard::from_bytes::<BinLockfile>(&bytes[HEADER_LEN..])
         .ok()
         .map(Lockfile::from)
+}
+
+/// Rewrite a sidecar that was present but unreadable (stale hash, or a
+/// format version from an older snpm). Without this a lockfile that never
+/// changes keeps its outdated sidecar forever, so every install pays for a
+/// YAML parse the sidecar exists to avoid. Best-effort by the same logic as
+/// writing it: on failure the next read just parses YAML again.
+pub(super) fn refresh_sidecar(path: &Path, lockfile: &Lockfile, yaml_hash: [u8; 32]) {
+    let Some(bytes) = encode_sidecar(lockfile, yaml_hash) else {
+        return;
+    };
+
+    // Written through a temp file so a concurrent install never observes a
+    // half-written sidecar and discards it as corrupt.
+    let sidecar = sidecar_path(path);
+    let tmp = sidecar.with_extension(format!("bin.{}.tmp", std::process::id()));
+    if fs::write(&tmp, bytes).is_ok() && fs::rename(&tmp, &sidecar).is_err() {
+        fs::remove_file(&tmp).ok();
+    }
 }
 
 #[cfg(test)]

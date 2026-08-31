@@ -9,11 +9,11 @@ homepage.workspace = true
 [dependencies]
 serde = { version = "1.0", features = ["derive"] }
 directories = "6.0.0"
-serde_json = "1.0.145"
-bincode = "1.3"
-rayon = "1.8"
+serde_json = "1.0.151"
+postcard = { version = "1.1", default-features = false, features = ["use-std"] }
+rayon = "1.12"
 thiserror.workspace = true
-reqwest = { version = "0.13.2", default-features = false, features = [
+reqwest = { version = "0.13.4", default-features = false, features = [
     "json",
     "gzip",
     "brotli",
@@ -25,7 +25,7 @@ reqwest = { version = "0.13.2", default-features = false, features = [
     "blocking",
 ] }
 tar = "0.4"
-flate2 = { version = "1.0", default-features = false, features = ["zlib-rs"] }
+flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 serde_yaml = "0.9.34"
 async-recursion = "1.1"
 futures = "0.3"
@@ -34,11 +34,11 @@ libc = "0.2"
 time = { version = "0.3", features = ["parsing", "formatting"] }
 snpm-semver = { path = "../snpm-semver" }
 tokio = { workspace = true, features = ["full"] }
-tempfile = "3.23.0"
+tempfile = "3.27.0"
 urlencoding = "2.1"
-base64 = "0.22"
-sha1 = "0.10"
-sha2 = "0.10"
+base64 = "0.23"
+sha1 = "0.11"
+sha2 = "0.11"
 hex = "0.4"
 reflink-copy = "0.1"
-zip = { version = "8.1", default-features = false, features = ["deflate", "bzip2", "deflate64"] }
+zip = { version = "8.6", default-features = false, features = ["deflate", "bzip2", "deflate64"] }

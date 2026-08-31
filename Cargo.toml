@@ -10,8 +10,8 @@ homepage = "https://snpm.io"
 [workspace.dependencies]
 anyhow = "1.0"
 thiserror = "2.0"
-tokio = "1.49"
-tikv-jemallocator = "0.6"
+tokio = "1.53"
+tikv-jemallocator = "0.7"
 
 # ───────────────────────────────────────
 # Compilation profiles

@@ -204,8 +204,8 @@ mod tests {
         };
 
         // This is the exact operation that failed for the raw graph.
-        let bytes = bincode::serialize(&SnapshotGraph::from(&graph)).unwrap();
-        let restored: ResolutionGraph = bincode::deserialize::<SnapshotGraph>(&bytes)
+        let bytes = postcard::to_stdvec(&SnapshotGraph::from(&graph)).unwrap();
+        let restored: ResolutionGraph = postcard::from_bytes::<SnapshotGraph>(&bytes)
             .unwrap()
             .into();
 

@@ -8,7 +8,7 @@ use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-const STORE_RESIDENCY_INDEX_VERSION: u32 = 1;
+const STORE_RESIDENCY_INDEX_VERSION: u32 = 2;
 static NEXT_TMP_WRITE_ID: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -54,7 +54,7 @@ pub(crate) fn load_store_residency_index_lossy(
 ) -> Option<StoreResidencyIndexView> {
     let path = config.store_residency_index_path();
     let bytes = fs::read(path).ok()?;
-    let index = bincode::deserialize::<StoreResidencyIndex>(&bytes).ok()?;
+    let index = postcard::from_bytes::<StoreResidencyIndex>(&bytes).ok()?;
 
     (index.version == STORE_RESIDENCY_INDEX_VERSION).then_some(StoreResidencyIndexView {
         packages: index.packages,
@@ -95,7 +95,7 @@ pub(crate) fn persist_store_residency_index(
         }
     }
 
-    let data = bincode::serialize(&index).map_err(|source| SnpmError::SerializeJson {
+    let data = postcard::to_stdvec(&index).map_err(|source| SnpmError::SerializeJson {
         path: path.clone(),
         reason: source.to_string(),
     })?;

@@ -14,11 +14,12 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::UNIX_EPOCH;
 
-// v2: the on-disk state is still bincode, but is now written through the
-// `DiskInstallStateFile`/`SnapshotGraph` mirror (tagged enums) because
-// bincode cannot round-trip the untagged enums the real graph embeds.
-// The old v1 files (which never read back) are ignored on version bump.
-const INSTALL_STATE_VERSION: u32 = 2;
+// v3: the same `DiskInstallStateFile`/`SnapshotGraph` mirrors as v2,
+// re-encoded with postcard after bincode was retired upstream. Both formats
+// are positional, so the mirrors' tagged enums remain the reason the graph
+// round-trips at all - v1 stored the raw graph and never read back.
+// Older files are ignored on the version bump and rebuilt on next install.
+const INSTALL_STATE_VERSION: u32 = 3;
 const LEGACY_GRAPH_SNAPSHOT_FILE: &str = ".snpm-graph-snapshot.bin";
 static NEXT_TMP_WRITE_ID: AtomicU64 = AtomicU64::new(0);
 
@@ -345,18 +346,19 @@ fn read_valid_install_state(path: &Path, source_path: &Path) -> Option<InstallSt
 
 fn read_install_state(path: &Path) -> Option<InstallStateFile> {
     let bytes = fs::read(path).ok()?;
-    bincode::deserialize::<DiskInstallStateFile>(&bytes)
+    postcard::from_bytes::<DiskInstallStateFile>(&bytes)
         .ok()
         .map(DiskInstallStateFile::into_memory)
 }
 
 fn write_install_state(path: &Path, state: &InstallStateFile) -> Result<()> {
-    let data = bincode::serialize(&DiskInstallStateFile::from_memory(state)).map_err(|source| {
-        SnpmError::SerializeJson {
-            path: path.to_path_buf(),
-            reason: source.to_string(),
-        }
-    })?;
+    let data =
+        postcard::to_stdvec(&DiskInstallStateFile::from_memory(state)).map_err(|source| {
+            SnpmError::SerializeJson {
+                path: path.to_path_buf(),
+                reason: source.to_string(),
+            }
+        })?;
     let parent = path.parent().ok_or_else(|| SnpmError::Internal {
         reason: format!("install state path has no parent: {}", path.display()),
     })?;

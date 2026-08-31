@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const PACKUMENT_CACHE_VERSION: u32 = 1;
+const PACKUMENT_CACHE_VERSION: u32 = 2;
 
 static SHARD_WRITE_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
 
@@ -153,7 +153,7 @@ where
     update(entry);
     entry.updated_at_unix_secs = now_unix_secs();
 
-    match bincode::serialize(&shard) {
+    match postcard::to_stdvec(&shard) {
         Ok(bytes) => {
             if let Err(error) = write_atomic(&cache_path, &bytes) {
                 if console::is_logging_enabled() {
@@ -185,7 +185,7 @@ where
 
 fn read_shard(path: &Path) -> Option<MetadataShard> {
     let bytes = fs::read(path).ok()?;
-    let shard = bincode::deserialize::<MetadataShard>(&bytes).ok()?;
+    let shard = postcard::from_bytes::<MetadataShard>(&bytes).ok()?;
     (shard.version == PACKUMENT_CACHE_VERSION).then_some(shard)
 }
 

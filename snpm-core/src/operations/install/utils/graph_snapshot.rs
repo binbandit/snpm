@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 const GRAPH_SNAPSHOT_FILE: &str = ".snpm-graph-snapshot.bin";
-const GRAPH_SNAPSHOT_VERSION: u32 = 2;
+const GRAPH_SNAPSHOT_VERSION: u32 = 3;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct GraphSnapshot {
@@ -48,7 +48,7 @@ pub(crate) fn write_graph_snapshot(
     };
 
     let path = root.join(GRAPH_SNAPSHOT_FILE);
-    let data = bincode::serialize(&snapshot).map_err(|source| SnpmError::SerializeJson {
+    let data = postcard::to_stdvec(&snapshot).map_err(|source| SnpmError::SerializeJson {
         path: path.clone(),
         reason: source.to_string(),
     })?;
@@ -68,7 +68,7 @@ pub(crate) fn load_graph_snapshot(root: &Path, source_path: &Path) -> Option<Loa
 
     let path = root.join(GRAPH_SNAPSHOT_FILE);
     let bytes = fs::read(&path).ok()?;
-    let snapshot = bincode::deserialize::<GraphSnapshot>(&bytes).ok()?;
+    let snapshot = postcard::from_bytes::<GraphSnapshot>(&bytes).ok()?;
 
     if snapshot.version != GRAPH_SNAPSHOT_VERSION {
         return None;

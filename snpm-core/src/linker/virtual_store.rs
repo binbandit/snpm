@@ -19,7 +19,7 @@ use super::fs::{
 };
 
 const VIRTUAL_DEPENDENCY_STATE_FILE: &str = ".snpm-dependencies.bin";
-const VIRTUAL_DEPENDENCY_STATE_VERSION: u32 = 1;
+const VIRTUAL_DEPENDENCY_STATE_VERSION: u32 = 2;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct VirtualDependencyState {
@@ -1049,7 +1049,7 @@ fn write_dependency_state(
         directory_seconds: duration.as_secs(),
         directory_nanoseconds: duration.subsec_nanos(),
     };
-    let data = bincode::serialize(&state).map_err(|source| SnpmError::SerializeJson {
+    let data = postcard::to_stdvec(&state).map_err(|source| SnpmError::SerializeJson {
         path: state_path.clone(),
         reason: source.to_string(),
     })?;
@@ -1062,7 +1062,7 @@ fn write_dependency_state(
 
 fn read_dependency_state_lossy(path: &Path) -> Option<VirtualDependencyState> {
     let bytes = fs::read(path).ok()?;
-    bincode::deserialize(&bytes).ok()
+    postcard::from_bytes(&bytes).ok()
 }
 
 fn remove_dependency_state(package_location: &Path, package_name: &str) {

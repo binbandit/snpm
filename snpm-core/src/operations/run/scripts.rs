@@ -64,6 +64,22 @@ pub async fn run_workspace_scripts(
         ));
     }
 
+    // A `tasks` section means the run is ordered and may overlap; without one
+    // the historic sequential pass is kept, so nothing changes for a workspace
+    // that never opted in.
+    if !workspace.config.tasks.is_empty() {
+        let graph = super::tasks::TaskGraph::build(workspace, &matched_projects, script)?;
+        if graph.nodes.is_empty() {
+            return Err(SnpmError::ScriptMissing {
+                name: script.to_string(),
+            });
+        }
+
+        let concurrency = super::tasks::task_concurrency(workspace, script);
+        return super::tasks::run_task_graph(config, workspace, &graph, script, args, concurrency)
+            .await;
+    }
+
     for project in matched_projects {
         let name = project_label(project);
 

@@ -10,10 +10,14 @@
 //! to drain would be simpler, but it makes every task wait for the slowest
 //! unrelated task beside it, which is most of the benefit gone.
 
+use super::filters::project_label;
+use super::scripts::run_script;
+use crate::console;
 use crate::workspace::types::TaskSettings;
-use crate::{Project, Result, SnpmError, Workspace};
+use crate::{Project, Result, SnpmConfig, SnpmError, Workspace};
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use tokio::task::JoinSet;
 
 /// One unit of work: a script in a project.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -113,8 +117,9 @@ impl TaskGraph {
 
     /// Tasks in an order where every task appears after everything it needs.
     ///
-    /// Used by callers that run tasks one at a time; the concurrent runner
-    /// consumes the graph directly so it can overlap independent work.
+    /// The runner consumes the graph directly so it can overlap independent
+    /// work; this exists to assert the ordering the graph encodes.
+    #[cfg(test)]
     pub(crate) fn sequential_order(&self) -> Vec<TaskId> {
         let mut remaining = self.nodes.clone();
         let mut done: BTreeSet<TaskId> = BTreeSet::new();
@@ -186,6 +191,102 @@ impl TaskGraph {
             reason: format!("tasks form a dependency cycle: {}", stuck.join(", ")),
         })
     }
+}
+
+/// Run every task in `graph`, starting each one as soon as its own
+/// dependencies have finished.
+///
+/// `concurrency` caps how many run at once. Tasks are not grouped into levels:
+/// waiting for a whole level to drain would make every task wait for the
+/// slowest unrelated task beside it.
+pub(crate) async fn run_task_graph(
+    config: &SnpmConfig,
+    workspace: &Workspace,
+    graph: &TaskGraph,
+    task: &str,
+    args: &[String],
+    concurrency: usize,
+) -> Result<()> {
+    let projects: BTreeMap<&str, &Project> = workspace
+        .projects
+        .iter()
+        .filter_map(|project| project.manifest.name.as_deref().map(|name| (name, project)))
+        .collect();
+
+    let mut pending: BTreeMap<TaskId, BTreeSet<TaskId>> = graph.nodes.clone();
+    let mut running: JoinSet<(TaskId, Result<()>)> = JoinSet::new();
+    let mut finished: BTreeSet<TaskId> = BTreeSet::new();
+    let limit = concurrency.max(1);
+
+    while !pending.is_empty() || !running.is_empty() {
+        // Start everything whose dependencies are already satisfied, up to the
+        // limit. This is the no-barrier part: readiness is per task, not per
+        // level.
+        loop {
+            if running.len() >= limit {
+                break;
+            }
+            let Some(id) = pending
+                .iter()
+                .find(|(_, needs)| needs.iter().all(|need| finished.contains(need)))
+                .map(|(id, _)| id.clone())
+            else {
+                break;
+            };
+            pending.remove(&id);
+
+            let Some(project) = projects.get(id.project.as_str()).copied() else {
+                continue;
+            };
+
+            // Each member may pin its own Node, and the pin may need
+            // downloading, so this stays on the async side.
+            crate::node::exec::prepare_node_for_project(config, &project.root).await?;
+
+            console::info(&format!("{} {}", project_label(project), task));
+
+            let project = project.clone();
+            let script = task.to_string();
+            let args = args.to_vec();
+            let started = id.clone();
+            running.spawn_blocking(move || {
+                let result = run_script(&project, &script, &args);
+                (started, result)
+            });
+        }
+
+        let Some(joined) = running.join_next().await else {
+            // Nothing running and nothing startable: `reject_cycles` rules this
+            // out, so treat it as done rather than spinning.
+            break;
+        };
+
+        let (id, result) = joined.map_err(|error| SnpmError::TaskJoin {
+            reason: error.to_string(),
+        })?;
+        // A failure stops the run: everything downstream was going to consume
+        // output this task never produced.
+        result?;
+        finished.insert(id);
+    }
+
+    Ok(())
+}
+
+/// How many tasks may run at once: the task's own setting when it has one,
+/// otherwise one per core.
+pub(crate) fn task_concurrency(workspace: &Workspace, task: &str) -> usize {
+    workspace
+        .config
+        .tasks
+        .get(task)
+        .and_then(|settings| settings.concurrency)
+        .filter(|value| *value > 0)
+        .unwrap_or_else(|| {
+            std::thread::available_parallelism()
+                .map(|value| value.get())
+                .unwrap_or(1)
+        })
 }
 
 enum Edge {

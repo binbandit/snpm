@@ -4,8 +4,9 @@ import Link from 'next/link';
 import { useState, useEffect } from 'react';
 import { 
   ArrowRight, Terminal, Copy, Check, Zap, Lock, Code, Boxes, Shield, Heart,
-  Code2, Sparkles, FileText, Users, BookOpen, Github, Package, X
+  Code2, Sparkles, FileText, Users, BookOpen, Package, X
 } from 'lucide-react';
+import { Github } from '../../components/icons/github';
 
 const FALLBACK_VERSION = '2026.5.16';
 const LATEST_RELEASE_URL = 'https://api.github.com/repos/binbandit/snpm/releases/latest';

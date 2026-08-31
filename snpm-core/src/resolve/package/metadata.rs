@@ -1,4 +1,4 @@
-use super::super::types::{PackageId, ResolvedPackage};
+use super::super::types::{PackageId, PlatformConstraints, ResolvedPackage};
 use crate::registry::RegistryVersion;
 use crate::{Result, SnpmError};
 
@@ -26,6 +26,11 @@ pub(super) fn ensure_platform_compatible(
 
 pub(super) fn build_placeholder(id: &PackageId, version_meta: &RegistryVersion) -> ResolvedPackage {
     ResolvedPackage {
+        platform: PlatformConstraints {
+            os: version_meta.os.clone(),
+            cpu: version_meta.cpu.clone(),
+            libc: version_meta.libc.clone(),
+        },
         id: id.clone(),
         tarball: version_meta.dist.tarball.clone(),
         integrity: version_meta.dist.integrity.clone(),

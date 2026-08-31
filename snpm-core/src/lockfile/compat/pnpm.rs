@@ -296,6 +296,7 @@ fn build_packages(
         }
 
         let lock_package = LockPackage {
+            platform: Default::default(),
             name: entry.name.clone(),
             version: entry.version.clone(),
             tarball: package_info

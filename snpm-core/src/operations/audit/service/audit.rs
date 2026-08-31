@@ -382,6 +382,7 @@ mod tests {
             packages: BTreeMap::from([(
                 "shared@1.0.0".to_string(),
                 LockPackage {
+                    platform: Default::default(),
                     name: "shared".to_string(),
                     version: "1.0.0".to_string(),
                     tarball: String::new(),

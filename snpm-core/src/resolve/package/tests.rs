@@ -36,6 +36,7 @@ fn make_seed_graph_for_chain() -> ResolutionGraph {
             (
                 foo.clone(),
                 ResolvedPackage {
+                    platform: Default::default(),
                     id: foo.clone(),
                     tarball: "https://registry.example/foo.tgz".to_string(),
                     integrity: None,
@@ -49,6 +50,7 @@ fn make_seed_graph_for_chain() -> ResolutionGraph {
             (
                 bar.clone(),
                 ResolvedPackage {
+                    platform: Default::default(),
                     id: bar.clone(),
                     tarball: "https://registry.example/bar.tgz".to_string(),
                     integrity: None,
@@ -101,6 +103,7 @@ fn make_parent_scoped_graph() -> (ResolutionGraph, PackageId, PackageId, Package
                 (
                     foo.clone(),
                     ResolvedPackage {
+                        platform: Default::default(),
                         id: foo.clone(),
                         tarball: "https://registry.example/foo.tgz".to_string(),
                         integrity: None,
@@ -114,6 +117,7 @@ fn make_parent_scoped_graph() -> (ResolutionGraph, PackageId, PackageId, Package
                 (
                     bar_parent.clone(),
                     ResolvedPackage {
+                        platform: Default::default(),
                         id: bar_parent.clone(),
                         tarball: "https://registry.example/bar-parent.tgz".to_string(),
                         integrity: None,
@@ -127,6 +131,7 @@ fn make_parent_scoped_graph() -> (ResolutionGraph, PackageId, PackageId, Package
                 (
                     bar_root.clone(),
                     ResolvedPackage {
+                        platform: Default::default(),
                         id: bar_root.clone(),
                         tarball: "https://registry.example/bar-root.tgz".to_string(),
                         integrity: None,

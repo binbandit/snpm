@@ -31,6 +31,17 @@ pub fn link(
     store_paths: &BTreeMap<PackageId, PathBuf>,
     include_dev: bool,
 ) -> Result<()> {
+    // The graph deliberately carries every platform variant so the lockfile
+    // describes what other machines need. node_modules gets only what runs
+    // here, and the edges pointing at the rest go with them.
+    let platform_graph;
+    let graph = if graph.has_foreign_platform_packages() {
+        platform_graph = graph.for_current_platform();
+        &platform_graph
+    } else {
+        graph
+    };
+
     let root_node_modules = project.root.join("node_modules");
     let virtual_store_dir = project.root.join(".snpm");
 

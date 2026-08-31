@@ -103,7 +103,13 @@ pub async fn install_workspace(
     ));
 
     let seconds = started.elapsed().as_secs_f32();
-    let package_count = workspace_graph.graph.packages.len();
+    // What landed here, not what the lockfile records.
+    let package_count = workspace_graph
+        .graph
+        .packages
+        .values()
+        .filter(|package| package.runs_on_current_platform())
+        .count();
 
     console::summary(package_count, seconds);
 

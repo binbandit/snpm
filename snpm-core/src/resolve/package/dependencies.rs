@@ -8,6 +8,7 @@ use crate::registry::RegistryVersion;
 use futures::future::{join, join_all};
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::PlatformPolicy;
 use super::metadata::bundled_dependency_names;
 
 impl<'a> ResolverContext<'a> {
@@ -145,8 +146,17 @@ impl<'a> ResolverContext<'a> {
             let protocol = protocol_from_range(&range);
 
             futures.push(async move {
+                // Resolved even when it cannot run here: dropping it is what
+                // made a lockfile only installable on the machine that wrote
+                // it. The linker filters by platform later.
                 match context
-                    .resolve_package(&name, &range, &protocol, Some(&parent_id))
+                    .resolve_package_with_platform_policy(
+                        &name,
+                        &range,
+                        &protocol,
+                        Some(&parent_id),
+                        PlatformPolicy::RecordForOtherPlatforms,
+                    )
                     .await
                 {
                     Ok(id) => Some((name, id)),

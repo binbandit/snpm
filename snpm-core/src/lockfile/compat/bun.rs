@@ -213,6 +213,7 @@ fn build_packages(
         }
 
         let lock_package = LockPackage {
+            platform: Default::default(),
             name: name.clone(),
             version: version.clone(),
             tarball: derive_registry_tarball(config, name, version).unwrap_or_default(),

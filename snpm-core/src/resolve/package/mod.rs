@@ -15,6 +15,15 @@ use std::collections::BTreeSet;
 
 use metadata::{build_placeholder, ensure_platform_compatible};
 
+/// What a platform mismatch means for a given dependency edge.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum PlatformPolicy {
+    /// A dependency this machine must be able to run: refuse to resolve it.
+    MustMatch,
+    /// An optional dependency: record it for other platforms and move on.
+    RecordForOtherPlatforms,
+}
+
 impl<'a> ResolverContext<'a> {
     #[async_recursion]
     pub(super) async fn resolve_package(
@@ -23,6 +32,29 @@ impl<'a> ResolverContext<'a> {
         range: &str,
         protocol: &RegistryProtocol,
         parent_id: Option<&PackageId>,
+    ) -> Result<PackageId> {
+        self.resolve_package_with_platform_policy(
+            name,
+            range,
+            protocol,
+            parent_id,
+            PlatformPolicy::MustMatch,
+        )
+        .await
+    }
+
+    /// Resolve a dependency, choosing what a platform mismatch means.
+    ///
+    /// An optional dependency records the mismatch instead of failing: the
+    /// package still belongs in the lockfile so another machine can install it,
+    /// and the linker decides what actually lands in `node_modules`.
+    pub(super) async fn resolve_package_with_platform_policy(
+        &self,
+        name: &str,
+        range: &str,
+        protocol: &RegistryProtocol,
+        parent_id: Option<&PackageId>,
+        platform_policy: PlatformPolicy,
     ) -> Result<PackageId> {
         if let Some(existing_graph) = self.existing_graph
             && let Some(seed_id) = self.seeded_dependency_id(name, range, parent_id, existing_graph)
@@ -54,7 +86,9 @@ impl<'a> ResolverContext<'a> {
             self.force,
         )?;
 
-        ensure_platform_compatible(name, range, &version_meta)?;
+        if platform_policy == PlatformPolicy::MustMatch {
+            ensure_platform_compatible(name, range, &version_meta)?;
+        }
 
         // Identity is the *resolved* package, not the edge name: an
         // aliased dep ("foo": "npm:bar@^1") resolves to bar's content

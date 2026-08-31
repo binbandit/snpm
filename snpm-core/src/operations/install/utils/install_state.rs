@@ -39,7 +39,7 @@ struct GraphSnapshotState {
 /// On-disk mirror of [`InstallStateFile`]. Kept separate from the
 /// in-memory type so every consumer keeps working with a real
 /// `ResolutionGraph`, while the bytes on disk use [`SnapshotGraph`] —
-/// bincode cannot deserialize the untagged enums the real graph embeds.
+/// postcard cannot deserialize the untagged enums the real graph embeds.
 #[derive(Debug, Serialize, Deserialize)]
 struct DiskInstallStateFile {
     version: u32,
@@ -766,6 +766,7 @@ mod tests {
             packages: BTreeMap::from([(
                 id.clone(),
                 ResolvedPackage {
+                    platform: Default::default(),
                     id: id.clone(),
                     tarball: "https://example.com/dep.tgz".to_string(),
                     integrity: None,
@@ -773,8 +774,8 @@ mod tests {
                     peer_dependencies: BTreeMap::new(),
                     bundled_dependencies: None,
                     // A bin (an `#[serde(untagged)]` enum) must survive the
-                    // on-disk round-trip: with the old bincode encoding this
-                    // failed to deserialize, silently killing the fast path.
+                    // on-disk round-trip: stored on the raw graph it failed to
+                    // deserialize, silently killing the fast path.
                     has_bin: true,
                     bin: Some(crate::project::BinField::Single("cli.js".to_string())),
                 },

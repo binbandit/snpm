@@ -199,6 +199,7 @@ mod tests {
             packages: BTreeMap::from([(
                 package_id.clone(),
                 ResolvedPackage {
+                    platform: Default::default(),
                     id: package_id,
                     tarball: String::new(),
                     integrity: None,
@@ -251,6 +252,7 @@ mod tests {
             packages: BTreeMap::from([(
                 package_id.clone(),
                 ResolvedPackage {
+                    platform: Default::default(),
                     id: package_id,
                     tarball: String::new(),
                     integrity: None,

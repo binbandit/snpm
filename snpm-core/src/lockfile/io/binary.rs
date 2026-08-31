@@ -2,7 +2,7 @@
 //!
 //! The YAML lockfile remains canonical: it's the diffable, human-editable
 //! source of truth. Whenever we write the YAML we also write a binary file
-//! beside it (`snpm-lock.bin`) that contains a bincode-encoded copy of the
+//! beside it (`snpm-lock.bin`) that contains a postcard-encoded copy of the
 //! same `Lockfile` struct, tagged with a SHA-256 of the YAML bytes the
 //! sidecar was derived from.
 //!
@@ -12,7 +12,7 @@
 //! a manual edit, schema drift) falls back to YAML.
 //!
 //! The binary body uses mirror types rather than the `Lockfile` structs
-//! directly: bincode is positional, so `skip_serializing_if` fields would
+//! directly: postcard is positional, so `skip_serializing_if` fields would
 //! misalign the stream, and the `#[serde(untagged)]` enums (`BinField`,
 //! `BundledDependencies`) can't be decoded from a non-self-describing
 //! format at all. The mirrors serialize every field and use ordinary
@@ -21,6 +21,7 @@
 use super::super::types::{LockPackage, LockRoot, LockRootDependency, Lockfile};
 use crate::project::BinField;
 use crate::registry::BundledDependencies;
+use crate::resolve::PlatformConstraints;
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -28,7 +29,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 const MAGIC: [u8; 4] = *b"SNPB";
-const FORMAT_VERSION: u32 = 3;
+const FORMAT_VERSION: u32 = 4;
 const HEADER_LEN: usize = 4 + 4 + 32;
 
 #[derive(Serialize, Deserialize)]
@@ -57,6 +58,7 @@ struct BinPackage {
     bundled_dependencies: Option<BinBundledDependencies>,
     has_bin: bool,
     bin: Option<BinBinField>,
+    platform: PlatformConstraints,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -98,6 +100,7 @@ impl From<&Lockfile> for BinLockfile {
                     (
                         key.clone(),
                         BinPackage {
+                            platform: package.platform.clone(),
                             name: package.name.clone(),
                             version: package.version.clone(),
                             tarball: package.tarball.clone(),
@@ -155,6 +158,7 @@ impl From<BinLockfile> for Lockfile {
                     (
                         key,
                         LockPackage {
+                            platform: package.platform,
                             name: package.name,
                             version: package.version,
                             tarball: package.tarball,
@@ -276,6 +280,11 @@ mod tests {
         packages.insert(
             "is-odd@3.0.1".to_string(),
             LockPackage {
+                platform: PlatformConstraints {
+                    os: vec!["linux".to_string()],
+                    cpu: vec!["x64".to_string()],
+                    libc: vec!["glibc".to_string()],
+                },
                 name: "is-odd".to_string(),
                 version: "3.0.1".to_string(),
                 tarball: "https://registry.npmjs.org/is-odd/-/is-odd-3.0.1.tgz".to_string(),
@@ -293,6 +302,7 @@ mod tests {
         packages.insert(
             "tool@1.0.0".to_string(),
             LockPackage {
+                platform: Default::default(),
                 name: "tool".to_string(),
                 version: "1.0.0".to_string(),
                 tarball: "https://registry.npmjs.org/tool/-/tool-1.0.0.tgz".to_string(),
@@ -307,6 +317,7 @@ mod tests {
         packages.insert(
             "multi@2.0.0".to_string(),
             LockPackage {
+                platform: Default::default(),
                 name: "multi".to_string(),
                 version: "2.0.0".to_string(),
                 tarball: "https://registry.npmjs.org/multi/-/multi-2.0.0.tgz".to_string(),
@@ -344,7 +355,7 @@ mod tests {
     #[test]
     fn round_trip_matches_with_skipped_fields_and_untagged_enums() {
         // Regression: the old sidecar serialized `Lockfile` directly.
-        // `skip_serializing_if` fields misaligned the positional bincode
+        // `skip_serializing_if` fields misaligned the positional postcard
         // stream and the untagged enums couldn't decode at all, so every
         // real-world sidecar failed to load and silently fell back to
         // YAML.

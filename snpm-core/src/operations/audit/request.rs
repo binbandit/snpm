@@ -238,6 +238,7 @@ mod tests {
                 (
                     "prod-root@1.0.0".to_string(),
                     LockPackage {
+                        platform: Default::default(),
                         name: "prod-root".to_string(),
                         version: "1.0.0".to_string(),
                         tarball: String::new(),
@@ -255,6 +256,7 @@ mod tests {
                 (
                     "dev-root@1.0.0".to_string(),
                     LockPackage {
+                        platform: Default::default(),
                         name: "dev-root".to_string(),
                         version: "1.0.0".to_string(),
                         tarball: String::new(),
@@ -272,6 +274,7 @@ mod tests {
                 (
                     "optional-root@1.0.0".to_string(),
                     LockPackage {
+                        platform: Default::default(),
                         name: "optional-root".to_string(),
                         version: "1.0.0".to_string(),
                         tarball: String::new(),
@@ -289,6 +292,7 @@ mod tests {
                 (
                     "shared@1.0.0".to_string(),
                     LockPackage {
+                        platform: Default::default(),
                         name: "shared".to_string(),
                         version: "1.0.0".to_string(),
                         tarball: String::new(),

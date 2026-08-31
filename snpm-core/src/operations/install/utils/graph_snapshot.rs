@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 const GRAPH_SNAPSHOT_FILE: &str = ".snpm-graph-snapshot.bin";
-const GRAPH_SNAPSHOT_VERSION: u32 = 1;
+const GRAPH_SNAPSHOT_VERSION: u32 = 2;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct GraphSnapshot {
@@ -107,7 +107,7 @@ pub(crate) fn root_specs_hash(
         hasher.update([0]);
     }
 
-    format!("{:x}", hasher.finalize())
+    hex::encode(hasher.finalize())
 }
 
 impl LoadedGraphSnapshot {
@@ -178,6 +178,7 @@ mod tests {
             packages: BTreeMap::from([(
                 id.clone(),
                 ResolvedPackage {
+                    platform: Default::default(),
                     id,
                     tarball: "https://example.com/dep.tgz".to_string(),
                     integrity: None,

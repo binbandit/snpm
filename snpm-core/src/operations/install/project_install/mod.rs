@@ -143,7 +143,14 @@ pub async fn install(
     print_install_changes(&resolved.graph, &plan, &options);
 
     let elapsed_seconds = started.elapsed().as_secs_f32();
-    let package_count = resolved.graph.packages.len();
+    // What landed here, not what the lockfile records: the graph now carries
+    // every platform variant so other machines can install from it.
+    let package_count = resolved
+        .graph
+        .packages
+        .values()
+        .filter(|package| package.runs_on_current_platform())
+        .count();
 
     if !options.silent_summary {
         console::summary(package_count, elapsed_seconds);

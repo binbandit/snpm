@@ -72,6 +72,11 @@ pub(super) async fn resolve_cold_install(
                 let name = package.id.name.clone();
 
                 async move {
+                    if !package.runs_on_current_platform() {
+                        // Recorded in the lockfile for other platforms; there is
+                        // nothing to fetch for this one.
+                        return Ok(());
+                    }
                     let current = count.fetch_add(1, Ordering::Relaxed) + 1;
                     let mut total_value = total.load(Ordering::Relaxed);
                     if current > total_value {
@@ -118,6 +123,11 @@ pub(super) async fn resolve_cold_install(
                 let name = package.id.name.clone();
 
                 async move {
+                    if !package.runs_on_current_platform() {
+                        // Recorded in the lockfile for other platforms; there is
+                        // nothing to fetch for this one.
+                        return Ok(());
+                    }
                     let current = count.fetch_add(1, Ordering::Relaxed) + 1;
                     let mut total_value = total.load(Ordering::Relaxed);
                     if current > total_value {

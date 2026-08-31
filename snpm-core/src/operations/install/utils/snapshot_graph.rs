@@ -1,20 +1,23 @@
-//! A bincode-safe mirror of `ResolutionGraph` for the install-state
+//! A postcard-safe mirror of `ResolutionGraph` for the install-state
 //! snapshot.
 //!
 //! `ResolvedPackage` embeds `#[serde(untagged)]` enums (`BinField`,
-//! `BundledDependencies`). bincode is not self-describing, so it cannot
-//! deserialize untagged enums (`DeserializeAnyNotSupported`) — storing a
+//! `BundledDependencies`). postcard is not self-describing, so it cannot
+//! deserialize untagged enums (`Error::WontImplement`) - storing a
 //! `ResolutionGraph` directly made the install-state file impossible to
 //! read back, silently disabling the hot/warm fast path and forcing a
 //! full re-link on every install.
 //!
 //! This mirror keeps the graph's structure (including `PackageId` map
-//! keys, which bincode handles) but swaps the untagged enums for
+//! keys, which postcard handles) but swaps the untagged enums for
 //! ordinary tagged ones that round-trip cleanly.
 
 use crate::project::BinField;
 use crate::registry::BundledDependencies;
-use crate::resolve::{PackageId, ResolutionGraph, ResolutionRoot, ResolvedPackage, RootDependency};
+use crate::resolve::{
+    PackageId, PlatformConstraints, ResolutionGraph, ResolutionRoot, ResolvedPackage,
+    RootDependency,
+};
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -34,6 +37,7 @@ struct SnapshotRootDependency {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct SnapshotPackage {
     id: PackageId,
+    platform: PlatformConstraints,
     tarball: String,
     integrity: Option<String>,
     dependencies: BTreeMap<String, PackageId>,
@@ -122,6 +126,7 @@ impl From<&ResolvedPackage> for SnapshotPackage {
                     BundledDependencies::All(all) => SnapshotBundled::All(*all),
                 },
             ),
+            platform: package.platform.clone(),
             has_bin: package.has_bin,
             bin: package.bin.as_ref().map(|bin| match bin {
                 BinField::Single(value) => SnapshotBin::Single(value.clone()),
@@ -134,6 +139,7 @@ impl From<&ResolvedPackage> for SnapshotPackage {
 impl From<SnapshotPackage> for ResolvedPackage {
     fn from(package: SnapshotPackage) -> Self {
         Self {
+            platform: package.platform,
             id: package.id,
             tarball: package.tarball,
             integrity: package.integrity,
@@ -163,7 +169,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     #[test]
-    fn snapshot_graph_bincode_round_trips_with_untagged_enums() {
+    fn snapshot_graph_round_trips_with_untagged_enums() {
         let id = PackageId {
             name: "tool".to_string(),
             version: "1.0.0".to_string(),
@@ -181,6 +187,7 @@ mod tests {
             packages: BTreeMap::from([(
                 id.clone(),
                 ResolvedPackage {
+                    platform: Default::default(),
                     id: id.clone(),
                     tarball: "https://example.com/tool.tgz".to_string(),
                     integrity: Some("sha512-abc".to_string()),

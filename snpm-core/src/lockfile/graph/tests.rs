@@ -59,6 +59,7 @@ fn to_graph_reconstructs_dependencies() {
             (
                 "express@4.18.2".to_string(),
                 LockPackage {
+                    platform: Default::default(),
                     name: "express".to_string(),
                     version: "4.18.2".to_string(),
                     tarball: "https://registry.npmjs.org/express/-/express-4.18.2.tgz".to_string(),
@@ -76,6 +77,7 @@ fn to_graph_reconstructs_dependencies() {
             (
                 "body-parser@1.20.0".to_string(),
                 LockPackage {
+                    platform: Default::default(),
                     name: "body-parser".to_string(),
                     version: "1.20.0".to_string(),
                     tarball: "https://registry.npmjs.org/body-parser/-/body-parser-1.20.0.tgz"

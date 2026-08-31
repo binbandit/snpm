@@ -18,6 +18,7 @@ fn rebuild_virtual_store_paths_scoped_package() {
         version: "1.0.0".to_string(),
     };
     let pkg = ResolvedPackage {
+        platform: Default::default(),
         id: id.clone(),
         tarball: String::new(),
         integrity: None,
@@ -90,6 +91,7 @@ fn populate_virtual_store_keeps_workspace_configured_root_packages_local() {
         version: "15.0.0".to_string(),
     };
     let pkg = ResolvedPackage {
+        platform: Default::default(),
         id: id.clone(),
         tarball: String::new(),
         integrity: None,

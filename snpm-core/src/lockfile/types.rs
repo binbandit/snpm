@@ -1,5 +1,6 @@
 use crate::project::BinField;
 use crate::registry::BundledDependencies;
+use crate::resolve::PlatformConstraints;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -47,6 +48,11 @@ pub struct LockPackage {
     pub has_bin: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bin: Option<BinField>,
+    /// The `os`/`cpu`/`libc` this package declares. Recorded so a lockfile
+    /// written on one platform still describes the variants another platform
+    /// needs - without it, a macOS lockfile omits every Linux binary.
+    #[serde(default, skip_serializing_if = "PlatformConstraints::is_empty")]
+    pub platform: PlatformConstraints,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

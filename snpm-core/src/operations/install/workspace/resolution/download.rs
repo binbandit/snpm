@@ -74,6 +74,11 @@ pub(crate) async fn resolve_workspace_deps(
 
                         let package_id = package.id.clone();
                         let handle = tokio::spawn(async move {
+                            if !package.runs_on_current_platform() {
+                                // Recorded in the lockfile for other platforms;
+                                // nothing to fetch here.
+                                return Ok(());
+                            }
                             let _permit =
                                 store::acquire_store_task_permit(task_limit, &package_id).await?;
                             let path = store::ensure_package(&config, &package, &client).await?;
@@ -121,6 +126,11 @@ pub(crate) async fn resolve_workspace_deps(
 
                         let package_id = package.id.clone();
                         let handle = tokio::spawn(async move {
+                            if !package.runs_on_current_platform() {
+                                // Recorded in the lockfile for other platforms;
+                                // nothing to fetch here.
+                                return Ok(());
+                            }
                             let _permit =
                                 store::acquire_store_task_permit(task_limit, &package_id).await?;
                             let path = store::ensure_package(&config, &package, &client).await?;

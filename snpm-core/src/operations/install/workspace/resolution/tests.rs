@@ -183,6 +183,7 @@ fn make_graph() -> ResolutionGraph {
         packages: BTreeMap::from([(
             id.clone(),
             ResolvedPackage {
+                platform: Default::default(),
                 id,
                 tarball: "https://example.com/dep.tgz".to_string(),
                 integrity: None,

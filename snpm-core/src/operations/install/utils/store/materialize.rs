@@ -38,7 +38,12 @@ async fn materialize_packages<I>(
 where
     I: IntoIterator<Item = ResolvedPackage>,
 {
-    let packages: Vec<_> = packages.into_iter().collect();
+    // Foreign-platform variants are in the graph so the lockfile can record
+    // them; nothing on this machine should fetch them.
+    let packages: Vec<_> = packages
+        .into_iter()
+        .filter(ResolvedPackage::runs_on_current_platform)
+        .collect();
     let concurrency = store::store_task_concurrency(config);
     let total = packages.len();
     let progress_count = Arc::new(AtomicUsize::new(0));

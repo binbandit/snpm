@@ -286,6 +286,17 @@ pub(crate) fn capture_project_checks(
     graph: &ResolutionGraph,
     include_dev: bool,
 ) -> Result<Vec<LayoutCheck>> {
+    // Layout state describes what is actually on disk, so it reads the same
+    // platform-filtered view the linker built - the full graph carries variants
+    // this machine deliberately never materialized.
+    let platform_graph;
+    let graph = if graph.has_foreign_platform_packages() {
+        platform_graph = graph.for_current_platform();
+        &platform_graph
+    } else {
+        graph
+    };
+
     let mut checks = Vec::new();
     let mut seen_links = BTreeSet::new();
     let node_modules = project.root.join("node_modules");
@@ -313,6 +324,17 @@ pub(crate) fn capture_workspace_checks(
     graph: &ResolutionGraph,
     include_dev: bool,
 ) -> Result<Vec<LayoutCheck>> {
+    // Layout state describes what is actually on disk, so it reads the same
+    // platform-filtered view the linker built - the full graph carries variants
+    // this machine deliberately never materialized.
+    let platform_graph;
+    let graph = if graph.has_foreign_platform_packages() {
+        platform_graph = graph.for_current_platform();
+        &platform_graph
+    } else {
+        graph
+    };
+
     let mut checks = Vec::new();
 
     capture_directory_mtime(&workspace.root.join("node_modules"), &mut checks)?;
@@ -713,6 +735,7 @@ mod tests {
 
     fn make_graph(id: &PackageId) -> ResolutionGraph {
         let pkg = ResolvedPackage {
+            platform: Default::default(),
             id: id.clone(),
             tarball: String::new(),
             integrity: None,
@@ -742,6 +765,7 @@ mod tests {
         child_id: &PackageId,
     ) -> ResolutionGraph {
         let root_pkg = ResolvedPackage {
+            platform: Default::default(),
             id: root_id.clone(),
             tarball: String::new(),
             integrity: None,
@@ -752,6 +776,7 @@ mod tests {
             bin: None,
         };
         let child_pkg = ResolvedPackage {
+            platform: Default::default(),
             id: child_id.clone(),
             tarball: String::new(),
             integrity: None,

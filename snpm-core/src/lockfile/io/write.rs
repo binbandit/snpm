@@ -86,6 +86,7 @@ fn build_packages(graph: &ResolutionGraph) -> BTreeMap<String, LockPackage> {
         packages.insert(
             package_key(&package.id.name, &package.id.version),
             LockPackage {
+                platform: package.platform.clone(),
                 name: package.id.name.clone(),
                 version: package.id.version.clone(),
                 tarball: package.tarball.clone(),

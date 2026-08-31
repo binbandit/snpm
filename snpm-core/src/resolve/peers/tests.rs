@@ -9,6 +9,7 @@ fn make_package(name: &str, version: &str) -> (PackageId, ResolvedPackage) {
         version: version.to_string(),
     };
     let pkg = ResolvedPackage {
+        platform: Default::default(),
         id: id.clone(),
         tarball: String::new(),
         integrity: None,

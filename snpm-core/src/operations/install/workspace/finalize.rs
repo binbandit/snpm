@@ -59,6 +59,13 @@ pub(super) fn finalize_workspace_install(
     }
 
     let blocked_scripts = run_workspace_scripts(config, workspace)?;
+
+    // Scripts can produce the file a package's `bin` points at, which did not
+    // exist when bins were linked. Same reason as the single-project path.
+    for project in &workspace.projects {
+        crate::linker::relink_bins_after_scripts(project, graph, include_dev)?;
+    }
+
     let workspace_integrity = build_workspace_integrity_state(workspace, graph)?;
     write_workspace_integrity(&workspace.root, &workspace_integrity)?;
     write_project_integrity_files(workspace, &workspace_integrity)?;

@@ -23,6 +23,29 @@ pub(crate) use virtual_store::{
     resolve_unique_peers, virtual_store_segment,
 };
 
+/// Re-link `.bin` launchers after lifecycle scripts have run.
+///
+/// A package whose bin is produced by its own `postinstall` has no target when
+/// bins are first linked, and `create_bin_file` removes the launcher rather
+/// than leaving a dangling one behind. Nothing revisits it afterwards, so
+/// without a second pass the launcher never appears at all - not on a later
+/// install either, since those short-circuit before linking. Relinking is
+/// idempotent and skips anything already correct, so the pass costs nothing
+/// where no script ran.
+pub fn relink_bins_after_scripts(
+    project: &Project,
+    graph: &ResolutionGraph,
+    include_dev: bool,
+) -> Result<()> {
+    let root_node_modules = project.root.join("node_modules");
+    if !root_node_modules.is_dir() {
+        return Ok(());
+    }
+
+    let root_deps = filter_root_dependencies(project, graph, include_dev);
+    link_root_bins(&root_deps, &root_node_modules, graph)
+}
+
 pub fn link(
     config: &SnpmConfig,
     workspace: Option<&Workspace>,

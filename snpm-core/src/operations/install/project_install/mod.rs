@@ -96,6 +96,12 @@ pub async fn install(
     let blocked_scripts =
         run_install_scripts(config, plan.workspace.as_ref(), &project.root, early_exit)?;
 
+    if !early_exit {
+        // Scripts can produce the very file a package's `bin` points at, which
+        // did not exist when bins were linked.
+        crate::linker::relink_bins_after_scripts(project, &resolved.graph, options.include_dev)?;
+    }
+
     console::verbose(&format!(
         "install scripts completed in {:.3}s (blocked_scripts={})",
         scripts_start.elapsed().as_secs_f64(),

@@ -22,6 +22,7 @@ fn make_package() -> RegistryPackage {
     versions.insert(
         "1.0.0".to_string(),
         RegistryVersion {
+            deprecated: None,
             version: "1.0.0".to_string(),
             dependencies: BTreeMap::new(),
             optional_dependencies: BTreeMap::new(),
@@ -126,6 +127,7 @@ fn save_metadata_updates_existing_shard_entry_without_dropping_headers() {
     updated.versions.insert(
         "2.0.0".to_string(),
         RegistryVersion {
+            deprecated: None,
             version: "2.0.0".to_string(),
             dependencies: Default::default(),
             optional_dependencies: Default::default(),

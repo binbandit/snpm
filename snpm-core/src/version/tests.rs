@@ -15,6 +15,7 @@ fn parses_and_matches_simple_range() {
 fn selects_custom_dist_tag() {
     let mut versions = std::collections::BTreeMap::new();
     let version_meta = RegistryVersion {
+        deprecated: None,
         version: "1.0.0".to_string(),
         dependencies: Default::default(),
         optional_dependencies: Default::default(),
@@ -49,6 +50,7 @@ fn selects_custom_dist_tag() {
 
 fn make_version(ver: &str) -> RegistryVersion {
     RegistryVersion {
+        deprecated: None,
         version: ver.to_string(),
         dependencies: Default::default(),
         optional_dependencies: Default::default(),

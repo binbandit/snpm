@@ -30,10 +30,15 @@ pub fn parse_requested_with_protocol(
 pub fn parse_requested_spec(spec: &str) -> ParsedSpec {
     // Tested before anything splits on `:`. A git spec is a whole location, not
     // a `protocol:name` pair: splitting `github:owner/repo` leaves `owner/repo`
-    // as a package name and sends it to the registry, which 404s. The manifest
-    // path already classified these with `is_git_spec`; using one classifier
-    // for one grammar is the point.
-    if super::protocol::is_git_spec(spec) {
+    // as a package name and sends it to the registry, which 404s.
+    //
+    // Classified by `detect_manifest_protocol` rather than by `is_git_spec`
+    // directly, because the git shorthand matcher also accepts `owner/name`
+    // shapes like `npm:@scope/pkg` - that function checks the explicit
+    // protocols first, and reusing it keeps one classifier for one grammar.
+    if super::protocol::detect_manifest_protocol(spec)
+        .is_some_and(|protocol| protocol.name == "git")
+    {
         return ParsedSpec {
             name: git_package_name(spec),
             range: spec.to_string(),

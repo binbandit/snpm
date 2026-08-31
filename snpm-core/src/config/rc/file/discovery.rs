@@ -22,7 +22,59 @@ pub fn read_registry_config() -> RegistryConfig {
         apply_rc_file(&path, &mut config);
     }
 
+    combine_username_password_pairs(&mut config);
+
     config
+}
+
+/// Turn npm's `username` + `_password` pairs into the Basic credential the
+/// request layer sends.
+///
+/// npm stores the password base64-encoded on its own, while Basic auth wants
+/// `base64(user:password)`, so the stored half is decoded before the pair is
+/// re-encoded. Artifactory and Nexus write this form rather than `_auth`, so
+/// without it their `.npmrc` files authenticate nothing.
+///
+/// An explicit `_auth` for the same host wins: it is the fully-formed
+/// credential and the user spelled it out.
+pub(super) fn combine_username_password_pairs(config: &mut RegistryConfig) {
+    use base64::Engine;
+
+    let hosts: Vec<String> = config.registry_username.keys().cloned().collect();
+    for host in hosts {
+        if config.registry_auth.contains_key(&host) {
+            continue;
+        }
+        let (Some(username), Some(password)) = (
+            config.registry_username.get(&host),
+            config.registry_password.get(&host),
+        ) else {
+            continue;
+        };
+
+        let Ok(decoded) = base64::engine::general_purpose::STANDARD.decode(password.trim()) else {
+            crate::console::warn(&format!(
+                "ignoring credentials for {host}: _password is not valid base64"
+            ));
+            continue;
+        };
+        let Ok(decoded) = String::from_utf8(decoded) else {
+            crate::console::warn(&format!(
+                "ignoring credentials for {host}: _password is not valid UTF-8"
+            ));
+            continue;
+        };
+
+        let credential = base64::engine::general_purpose::STANDARD.encode(format!(
+            "{}:{}",
+            username.trim(),
+            decoded
+        ));
+        config.registry_auth.insert(host.clone(), credential);
+        config
+            .registry_auth_schemes
+            .insert(host, crate::config::AuthScheme::Basic);
+    }
 }
 
 fn user_rc_paths() -> Vec<PathBuf> {

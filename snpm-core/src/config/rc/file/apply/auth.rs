@@ -2,7 +2,7 @@ use super::super::super::types::RegistryConfig;
 use crate::config::AuthScheme;
 
 pub(super) fn apply_scoped_auth(config: &mut RegistryConfig, rest: &str, value: &str) {
-    let Some((host_and_path, auth_scheme)) = parse_scoped_auth_key(rest) else {
+    let Some((host_and_path, credential)) = parse_scoped_auth_key(rest) else {
         return;
     };
 
@@ -15,22 +15,50 @@ pub(super) fn apply_scoped_auth(config: &mut RegistryConfig, rest: &str, value: 
         return;
     }
 
-    config.registry_auth.insert(host.clone(), value.to_string());
-    config.registry_auth_schemes.insert(host, auth_scheme);
+    match credential {
+        Credential::Token(scheme) => {
+            config.registry_auth.insert(host.clone(), value.to_string());
+            config.registry_auth_schemes.insert(host, scheme);
+        }
+        // Held until every file has been read; see `RegistryConfig`.
+        Credential::Username => {
+            config.registry_username.insert(host, value.to_string());
+        }
+        Credential::Password => {
+            config.registry_password.insert(host, value.to_string());
+        }
+    }
 }
 
-fn parse_scoped_auth_key(rest: &str) -> Option<(&str, AuthScheme)> {
-    if let Some(prefix) = rest.strip_suffix("/:_authToken") {
-        return Some((prefix, AuthScheme::Bearer));
-    }
-    if let Some(prefix) = rest.strip_suffix(":_authToken") {
-        return Some((prefix, AuthScheme::Bearer));
-    }
-    if let Some(prefix) = rest.strip_suffix("/:_auth") {
-        return Some((prefix, AuthScheme::Basic));
-    }
-    if let Some(prefix) = rest.strip_suffix(":_auth") {
-        return Some((prefix, AuthScheme::Basic));
+/// Which half of a registry's credentials an RC key carries.
+enum Credential {
+    Token(AuthScheme),
+    Username,
+    Password,
+}
+
+fn parse_scoped_auth_key(rest: &str) -> Option<(&str, Credential)> {
+    // Longest suffixes first: `:_authToken` also ends with `:_auth` would be a
+    // mis-parse, and `/:` and `:` forms both appear in the wild.
+    const KEYS: [(&str, &str); 4] = [
+        ("_authToken", "token-bearer"),
+        ("_password", "password"),
+        ("username", "username"),
+        ("_auth", "token-basic"),
+    ];
+
+    for (key, kind) in KEYS {
+        for separator in ["/:", ":"] {
+            if let Some(prefix) = rest.strip_suffix(&format!("{separator}{key}")) {
+                let credential = match kind {
+                    "token-bearer" => Credential::Token(AuthScheme::Bearer),
+                    "token-basic" => Credential::Token(AuthScheme::Basic),
+                    "username" => Credential::Username,
+                    _ => Credential::Password,
+                };
+                return Some((prefix, credential));
+            }
+        }
     }
 
     None

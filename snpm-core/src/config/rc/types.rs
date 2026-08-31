@@ -6,6 +6,11 @@ pub struct RegistryConfig {
     pub default_registry: String,
     pub scoped: BTreeMap<String, String>,
     pub registry_auth: BTreeMap<String, String>,
+    /// Halves of npm's `username` + `_password` pair, held until every RC file
+    /// has been read: the two can be declared in different files, and combining
+    /// them early would drop whichever arrived second.
+    pub registry_username: BTreeMap<String, String>,
+    pub registry_password: BTreeMap<String, String>,
     pub registry_auth_schemes: BTreeMap<String, AuthScheme>,
     pub default_auth_token: Option<String>,
     /// Host of the registry the bare `default_auth_token` was declared against.

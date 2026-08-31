@@ -286,3 +286,69 @@ fn project_rc_repointing_the_registry_keeps_host_scoped_auth() {
         Some("scoped-secret")
     );
 }
+
+/// Artifactory and Nexus write `username` + `_password` rather than `_auth`.
+/// npm stores the password base64-encoded on its own, and Basic auth wants
+/// `base64(user:password)`, so the halves cannot simply be concatenated.
+#[test]
+fn a_username_and_password_pair_becomes_a_basic_credential() {
+    use base64::Engine;
+
+    let home = NamedTempFile::new().unwrap();
+    fs::write(
+        home.path(),
+        "//npm.acme.test/:username=alice\n//npm.acme.test/:_password=czNjcjN0\n",
+    )
+    .unwrap();
+
+    let mut config = RegistryConfig::default();
+    apply_rc_file(home.path(), &mut config);
+    super::super::discovery::combine_username_password_pairs(&mut config);
+
+    let expected = base64::engine::general_purpose::STANDARD.encode("alice:s3cr3t");
+    assert_eq!(
+        config
+            .registry_auth
+            .get("npm.acme.test")
+            .map(String::as_str),
+        Some(expected.as_str())
+    );
+    assert_eq!(
+        config.registry_auth_schemes.get("npm.acme.test"),
+        Some(&AuthScheme::Basic)
+    );
+}
+
+#[test]
+fn a_username_without_a_password_is_not_a_credential() {
+    let file = NamedTempFile::new().unwrap();
+    fs::write(file.path(), "//npm.acme.test/:username=alice\n").unwrap();
+
+    let mut config = RegistryConfig::default();
+    apply_rc_file(file.path(), &mut config);
+    super::super::discovery::combine_username_password_pairs(&mut config);
+
+    assert!(!config.registry_auth.contains_key("npm.acme.test"));
+}
+
+#[test]
+fn an_explicit_auth_wins_over_a_username_password_pair() {
+    let file = NamedTempFile::new().unwrap();
+    fs::write(
+        file.path(),
+        "//npm.acme.test/:_auth=ZXhwbGljaXQ=\n//npm.acme.test/:username=alice\n//npm.acme.test/:_password=czNjcjN0\n",
+    )
+    .unwrap();
+
+    let mut config = RegistryConfig::default();
+    apply_rc_file(file.path(), &mut config);
+    super::super::discovery::combine_username_password_pairs(&mut config);
+
+    assert_eq!(
+        config
+            .registry_auth
+            .get("npm.acme.test")
+            .map(String::as_str),
+        Some("ZXhwbGljaXQ=")
+    );
+}

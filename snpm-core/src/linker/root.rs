@@ -2,11 +2,11 @@ use crate::resolve::{PackageId, ResolutionGraph, RootDependency};
 use crate::{Result, SnpmError};
 
 use rayon::prelude::*;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use super::bins::{link_bins, link_known_bins};
+use super::bins::{collect_bin_entries, create_bin_file, read_bin_field};
 use super::fs::{
     copy_dir, ensure_parent_dir, remove_symlink, symlink_dir_entry, symlink_is_correct,
 };
@@ -45,30 +45,74 @@ pub(super) fn link_root_dependencies(
         })
 }
 
+/// Link every root dependency's launchers into `node_modules/.bin`.
+///
+/// Two packages can declare the same launcher name. Writing them from a
+/// `par_iter` left the winner to thread scheduling, so the same lockfile could
+/// resolve differently between runs. Candidates are gathered first, then a
+/// winner is chosen, then the writes happen.
+///
+/// A package that owns the name - its own name is the launcher name - wins,
+/// which is what someone depending on `tsc` expects over a package that merely
+/// ships a `tsc` script. Ties fall to the lexically first package name, chosen
+/// because it is stable rather than because it is meaningful.
 pub(super) fn link_root_bins(
     root_deps: &[(&String, &RootDependency)],
     root_node_modules: &Path,
     graph: &ResolutionGraph,
 ) -> Result<()> {
-    root_deps.par_iter().for_each(|(name, dep)| {
-        let dest = root_node_modules.join(name);
-        // `has_bin=false` is not authoritative: yarn-classic and yarn-berry
-        // lockfile imports set it to `false` unconditionally because the
-        // lockfile format doesn't carry the field. Falling through to
-        // `link_bins` reads the actual package.json (cheap, already in fs
-        // cache from extraction) — a no-op when there really is no bin.
-        let result = match graph.packages.get(&dep.resolved) {
-            Some(pkg) => pkg.bin.as_ref().map_or_else(
-                || link_bins(&dest, root_node_modules, name),
-                |bin| link_known_bins(&dest, root_node_modules, name, bin),
-            ),
-            None => link_bins(&dest, root_node_modules, name),
-        };
+    let bin_dir = root_node_modules.join(".bin");
 
-        if let Err(error) = result {
-            crate::console::warn(&format!("failed to link bins for {}: {}", name, error));
+    // Reading each package's manifest is the expensive half and is independent
+    // per package, so it stays parallel; only the decision is serialized.
+    let mut candidates: Vec<(&str, Vec<(String, PathBuf)>)> = root_deps
+        .par_iter()
+        .filter_map(|(name, dep)| {
+            let package_root = root_node_modules.join(name);
+            let bin = match graph
+                .packages
+                .get(&dep.resolved)
+                .and_then(|pkg| pkg.bin.clone())
+            {
+                Some(bin) => Some(bin),
+                // `has_bin = false` is not authoritative: the yarn lockfile
+                // readers set it unconditionally because the format lacks the
+                // field, so fall back to reading the manifest.
+                None => match read_bin_field(&package_root) {
+                    Ok(bin) => bin,
+                    Err(error) => {
+                        crate::console::warn(&format!("failed to read bins for {name}: {error}"));
+                        None
+                    }
+                },
+            }?;
+
+            let entries = collect_bin_entries(&package_root, name, &bin);
+            (!entries.is_empty()).then_some((name.as_str(), entries))
+        })
+        .collect();
+
+    candidates.sort_by(|left, right| left.0.cmp(right.0));
+
+    let mut claimed: BTreeSet<String> = BTreeSet::new();
+    // Owners first, so they claim their name before anyone else can.
+    for owns_name in [true, false] {
+        for (package_name, entries) in &candidates {
+            for (bin_name, target) in entries {
+                if (bin_name.as_str() == *package_name) != owns_name {
+                    continue;
+                }
+                if !claimed.insert(bin_name.clone()) {
+                    continue;
+                }
+                if let Err(error) = create_bin_file(&bin_dir, bin_name, target) {
+                    crate::console::warn(&format!(
+                        "failed to link bin {bin_name} for {package_name}: {error}"
+                    ));
+                }
+            }
         }
-    });
+    }
 
     Ok(())
 }
@@ -274,5 +318,94 @@ mod tests {
             root_node_modules.join(".bin/husky").exists(),
             "must fall through to manifest read when has_bin=false"
         );
+    }
+}
+
+#[cfg(test)]
+mod bin_conflict_tests {
+    use super::link_root_bins;
+    use crate::project::BinField;
+    use crate::resolve::{
+        PackageId, ResolutionGraph, ResolutionRoot, ResolvedPackage, RootDependency,
+    };
+
+    use std::collections::BTreeMap;
+    use std::fs;
+    use tempfile::tempdir;
+
+    fn package(name: &str, launcher: &str) -> (PackageId, ResolvedPackage) {
+        let id = PackageId {
+            name: name.to_string(),
+            version: "1.0.0".to_string(),
+        };
+        let package = ResolvedPackage {
+            id: id.clone(),
+            tarball: String::new(),
+            integrity: None,
+            dependencies: BTreeMap::new(),
+            peer_dependencies: BTreeMap::new(),
+            bundled_dependencies: None,
+            has_bin: true,
+            bin: Some(BinField::Map(BTreeMap::from([(
+                launcher.to_string(),
+                "cli.js".to_string(),
+            )]))),
+            platform: Default::default(),
+        };
+        (id, package)
+    }
+
+    /// Both packages declare a launcher named `tool`; only one can own the file.
+    fn winner_for(names: &[&str]) -> String {
+        let dir = tempdir().unwrap();
+        let node_modules = dir.path().join("node_modules");
+
+        let mut packages = BTreeMap::new();
+        let mut root_dependencies = BTreeMap::new();
+        for name in names {
+            let package_root = node_modules.join(name);
+            fs::create_dir_all(&package_root).unwrap();
+            fs::write(package_root.join("cli.js"), format!("from-{name}")).unwrap();
+
+            let (id, package) = package(name, "tool");
+            packages.insert(id.clone(), package);
+            root_dependencies.insert(
+                name.to_string(),
+                RootDependency {
+                    requested: "^1".to_string(),
+                    resolved: id,
+                },
+            );
+        }
+
+        let graph = ResolutionGraph {
+            root: ResolutionRoot {
+                dependencies: root_dependencies.clone(),
+            },
+            packages,
+        };
+        let root_deps: Vec<(&String, &RootDependency)> = root_dependencies.iter().collect();
+
+        link_root_bins(&root_deps, &node_modules, &graph).unwrap();
+
+        let launcher = node_modules.join(".bin/tool");
+        let target = fs::read_link(&launcher).unwrap_or(launcher);
+        fs::read_to_string(target).unwrap()
+    }
+
+    #[test]
+    fn the_package_owning_the_launcher_name_wins() {
+        // `aaa` sorts first, so a purely lexical rule would pick it.
+        assert_eq!(winner_for(&["aaa", "tool"]), "from-tool");
+    }
+
+    #[test]
+    fn a_contested_name_resolves_the_same_way_every_time() {
+        // The old `par_iter` left this to thread scheduling.
+        let first = winner_for(&["alpha", "beta", "gamma"]);
+        for _ in 0..8 {
+            assert_eq!(winner_for(&["alpha", "beta", "gamma"]), first);
+        }
+        assert_eq!(first, "from-alpha", "ties should fall to the first name");
     }
 }

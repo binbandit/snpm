@@ -6,7 +6,7 @@ use crate::{Result, SnpmError};
 
 use serde::Deserialize;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 pub fn link_bins(dest: &Path, bin_root: &Path, name: &str) -> Result<()> {
     let Some(bin) = read_bin_definition(dest)? else {
@@ -65,30 +65,50 @@ pub(crate) fn link_known_bins(
 }
 
 fn link_bin_entries(pkg_path: &Path, bin_dir: &Path, pkg_name: &str, bin: &BinField) -> Result<()> {
+    for (bin_name, target) in collect_bin_entries(pkg_path, pkg_name, bin) {
+        create_bin_file(bin_dir, &bin_name, &target)?;
+    }
+
+    Ok(())
+}
+
+/// The `(launcher name, target)` pairs a package's `bin` field resolves to,
+/// without writing anything.
+///
+/// Separating enumeration from writing is what lets a caller with several
+/// packages decide who wins a contested launcher name before touching disk.
+pub(crate) fn collect_bin_entries(
+    pkg_path: &Path,
+    pkg_name: &str,
+    bin: &BinField,
+) -> Vec<(String, PathBuf)> {
+    let mut entries = Vec::new();
+
     match bin {
         BinField::Single(script) => {
-            let Some(target) = resolve_bin_target(pkg_path, script) else {
-                return Ok(());
-            };
-            let Some(bin_name) = sanitize_bin_name(pkg_name) else {
-                return Ok(());
-            };
-            create_bin_file(bin_dir, &bin_name, &target)?;
+            if let Some(target) = resolve_bin_target(pkg_path, script)
+                && let Some(bin_name) = sanitize_bin_name(pkg_name)
+            {
+                entries.push((bin_name, target));
+            }
         }
         BinField::Map(map) => {
             for (entry_name, value) in map {
-                let Some(target) = resolve_bin_target(pkg_path, value) else {
-                    continue;
-                };
-                let Some(bin_name) = sanitize_explicit_bin_name(entry_name) else {
-                    continue;
-                };
-                create_bin_file(bin_dir, &bin_name, &target)?;
+                if let Some(target) = resolve_bin_target(pkg_path, value)
+                    && let Some(bin_name) = sanitize_explicit_bin_name(entry_name)
+                {
+                    entries.push((bin_name, target));
+                }
             }
         }
     }
 
-    Ok(())
+    entries
+}
+
+/// A package's `bin` definition, read from store metadata or its manifest.
+pub(crate) fn read_bin_field(package_root: &Path) -> Result<Option<BinField>> {
+    read_bin_definition(package_root)
 }
 
 #[derive(Deserialize)]

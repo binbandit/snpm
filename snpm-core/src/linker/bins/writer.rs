@@ -4,11 +4,7 @@ use crate::{Result, SnpmError};
 use std::fs;
 use std::path::Path;
 
-pub(in crate::linker::bins) fn create_bin_file(
-    bin_dir: &Path,
-    name: &str,
-    target: &Path,
-) -> Result<()> {
+pub(crate) fn create_bin_file(bin_dir: &Path, name: &str, target: &Path) -> Result<()> {
     let destination = bin_dir.join(name);
     super::super::fs::ensure_parent_dir(&destination)?;
 

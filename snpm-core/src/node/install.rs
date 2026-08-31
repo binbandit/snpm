@@ -65,7 +65,7 @@ pub async fn install_version(config: &SnpmConfig, version_with_v: &str) -> Resul
 
     if !skip_checksum() {
         let expected = fetch_expected_checksum(&shasums_url, &asset).await?;
-        let actual = format!("{:x}", Sha256::digest(&bytes));
+        let actual = hex::encode(Sha256::digest(&bytes));
         if actual != expected.to_ascii_lowercase() {
             let _ = fs::remove_dir_all(&temp_dir);
             return Err(SnpmError::Tarball {

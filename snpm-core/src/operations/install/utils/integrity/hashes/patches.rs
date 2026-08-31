@@ -29,7 +29,7 @@ pub fn compute_project_patch_hash(project: &Project) -> Result<String> {
         }
     }
 
-    Ok(format!("{:x}", hasher.finalize()))
+    Ok(hex::encode(hasher.finalize()))
 }
 
 pub fn compute_workspace_patch_hash(workspace: &Workspace) -> Result<String> {
@@ -49,7 +49,7 @@ pub fn compute_workspace_patch_hash(workspace: &Workspace) -> Result<String> {
     }
 
     if has_any_patches {
-        Ok(format!("{:x}", hasher.finalize()))
+        Ok(hex::encode(hasher.finalize()))
     } else {
         Ok(NO_PATCH_HASH.to_string())
     }

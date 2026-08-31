@@ -21,5 +21,5 @@ pub fn compute_lockfile_hash(graph: &ResolutionGraph) -> String {
         hasher.update(package.id.version.as_bytes());
     }
 
-    format!("{:x}", hasher.finalize())
+    hex::encode(hasher.finalize())
 }

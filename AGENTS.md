@@ -97,6 +97,13 @@ Public module exports in `snpm-core/src/lib.rs`:
   - `onlyBuiltDependencies`
   - `ignoredBuiltDependencies`
   - optional workspace-level `hoisting`
+  - `overrides` and `patchedDependencies` (pnpm 10 moved these out of the root manifest)
+  - `tasks`: dependency-ordered, concurrent `snpm run -r <script>`. A task name is a
+    script name; `dependsOn` takes `^name` (that task in each workspace dependency) or a
+    bare `name` (same project). A task with no entry defaults to `^<own name>`; an entry
+    that omits `dependsOn` depends on nothing. A task starts as soon as its own
+    dependencies finish, so independent work overlaps. Without a `tasks` section the run
+    stays sequential.
 - Many commands support workspace fan-out and selector filtering:
   - `--recursive`
   - `--filter`

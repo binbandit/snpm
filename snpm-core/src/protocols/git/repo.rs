@@ -3,11 +3,16 @@ use crate::{Result, SnpmConfig, SnpmError};
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use tokio::process::Command;
 
 /// Longest readable prefix kept in a git cache directory name before the hash
 /// takes over. Repository URLs have no length limit; directory names do.
 const MAX_REPO_DIR_PREFIX: usize = 64;
+
+/// Distinguishes concurrent clones inside one process; the pid alone would let
+/// two threads pick the same staging directory.
+static NEXT_CLONE_ID: AtomicU64 = AtomicU64::new(0);
 
 /// Cache directory for a git repository.
 ///
@@ -74,7 +79,14 @@ pub(super) async fn prepare_repo(cache_dir: &Path, spec: &GitSpec, raw: &str) ->
     if repo_dir.exists() {
         fetch_repo(&repo_dir, spec.committish.as_deref(), raw).await?;
     } else {
-        clone_repo(cache_dir, &spec.repo, spec.committish.as_deref(), raw).await?;
+        clone_repo(
+            cache_dir,
+            &repo_dir,
+            &spec.repo,
+            spec.committish.as_deref(),
+            raw,
+        )
+        .await?;
     }
 
     checkout_repo(&repo_dir, spec.committish.as_deref(), raw).await?;
@@ -128,8 +140,62 @@ async fn fetch_repo(repo_dir: &Path, committish: Option<&str>, raw: &str) -> Res
     .await
 }
 
+/// A staging directory name unique to this clone attempt.
+fn staging_clone_name() -> String {
+    format!(
+        ".repo.{}.{}",
+        std::process::id(),
+        NEXT_CLONE_ID.fetch_add(1, Ordering::Relaxed)
+    )
+}
+
+/// Clone into a staging directory and rename it into place.
+///
+/// Cloning straight to `repo` makes concurrent installs of the same spec race:
+/// each sees the directory missing, each runs `git clone`, one wins and the
+/// rest fail with "destination path 'repo' already exists". The committish is
+/// part of the cache key, so whoever wins produced the revision everyone
+/// wanted, and the losers can simply use it.
 async fn clone_repo(
     cache_dir: &Path,
+    repo_dir: &Path,
+    repo: &str,
+    committish: Option<&str>,
+    raw: &str,
+) -> Result<()> {
+    let staging_name = staging_clone_name();
+    let staging = cache_dir.join(&staging_name);
+    if staging.exists() {
+        fs::remove_dir_all(&staging).ok();
+    }
+
+    let cloned = clone_into(cache_dir, &staging_name, repo, committish, raw).await;
+    if let Err(error) = cloned {
+        fs::remove_dir_all(&staging).ok();
+        return Err(error);
+    }
+
+    match fs::rename(&staging, repo_dir) {
+        Ok(()) => Ok(()),
+        // Another install finished the same clone first. Its result is the same
+        // revision, so drop ours rather than failing.
+        Err(_) if repo_dir.is_dir() => {
+            fs::remove_dir_all(&staging).ok();
+            Ok(())
+        }
+        Err(source) => {
+            fs::remove_dir_all(&staging).ok();
+            Err(SnpmError::WriteFile {
+                path: repo_dir.to_path_buf(),
+                source,
+            })
+        }
+    }
+}
+
+async fn clone_into(
+    cache_dir: &Path,
+    destination: &str,
     repo: &str,
     committish: Option<&str>,
     raw: &str,
@@ -140,7 +206,14 @@ async fn clone_repo(
             raw,
             revision,
             [
-                "clone", "--depth", "1", "--branch", revision, "--", repo, "repo",
+                "clone",
+                "--depth",
+                "1",
+                "--branch",
+                revision,
+                "--",
+                repo,
+                destination,
             ],
             "clone",
         )
@@ -154,7 +227,7 @@ async fn clone_repo(
         cache_dir,
         raw,
         "latest",
-        ["clone", "--", repo, "repo"],
+        ["clone", "--", repo, destination],
         "clone",
     )
     .await
@@ -260,8 +333,19 @@ async fn default_remote_head(repo_dir: &Path) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Command, harden_git_command, repo_cache_dir, strip_userinfo};
+    use super::{Command, harden_git_command, repo_cache_dir, staging_clone_name, strip_userinfo};
     use crate::SnpmConfig;
+
+    #[test]
+    fn concurrent_clones_do_not_share_a_staging_directory() {
+        // Two installs of the same spec would otherwise clone into the same
+        // path, and all but one would fail with "destination already exists".
+        let first = staging_clone_name();
+        let second = staging_clone_name();
+
+        assert_ne!(first, second);
+        assert!(first.starts_with(".repo."), "{first}");
+    }
 
     #[test]
     fn harden_git_command_disables_every_interactive_prompt() {

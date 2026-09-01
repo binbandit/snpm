@@ -26,13 +26,13 @@ The implementation is split by role:
 
 Top-level commands in `snpm-cli/src/cli.rs`:
 
-- `install` (`--offline`, `--prefer-offline`)
+- `install` (`--offline`, `--prefer-offline`, `--prod`/`-P`, `--ignore-scripts`, `--shamefully-hoist`)
 - `add` (`--global`, `-g` / workspace filtering supported)
 - `remove` (`--global`, `-g` / workspace filtering supported)
 - `run` (lazy install when stale)
 - `exec` (lazy install when stale)
 - `init`
-- `ci` (`--offline`, `--prefer-offline`)
+- `ci` (`--offline`, `--prefer-offline`, `--ignore-scripts`)
 - `dlx` (`--offline`, `--prefer-offline`)
 - `upgrade` (alias `update`; `--latest` rewrites manifest ranges to each dependency's newest published version, beyond the current constraint)
 - `outdated` (shows current/wanted/latest columns; `--json` for machine-readable output)
@@ -155,7 +155,7 @@ Global installs are a managed snpm project at `<data_dir>/global`: its `package.
 Environment keys currently in use:
 
 - `SNPM_HOME`
-- `SNPM_ALLOW_SCRIPTS`
+- `SNPM_ALLOW_SCRIPTS` (`--ignore-scripts` overrides it: nothing runs, dependency or root project)
 - `SNPM_MIN_PACKAGE_AGE_DAYS`
 - `SNPM_MIN_PACKAGE_CACHE_AGE_DAYS`
 - `SNPM_HOIST`

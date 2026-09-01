@@ -11,6 +11,10 @@ pub struct SnpmConfig {
     pub cache_dir: PathBuf,
     pub data_dir: PathBuf,
     pub allow_scripts: BTreeSet<String>,
+    /// Suppress every lifecycle script, dependency and root project alike.
+    /// Overrides `allow_scripts`: `--ignore-scripts` is what someone reaches
+    /// for when they do not trust what is about to run.
+    pub ignore_scripts: bool,
     pub disable_global_virtual_store_for_packages: BTreeSet<String>,
     pub min_package_age_days: Option<u32>,
     pub min_package_cache_age_days: Option<u32>,
@@ -85,6 +89,7 @@ impl SnpmConfig {
             cache_dir: PathBuf::from("/tmp/cache"),
             data_dir: PathBuf::from("/tmp/data"),
             allow_scripts: BTreeSet::new(),
+            ignore_scripts: false,
             disable_global_virtual_store_for_packages: BTreeSet::new(),
             min_package_age_days: None,
             min_package_cache_age_days: None,

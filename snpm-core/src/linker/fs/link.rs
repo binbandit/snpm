@@ -259,6 +259,7 @@ mod tests {
 
     fn make_config() -> SnpmConfig {
         SnpmConfig {
+            ignore_scripts: false,
             offline_mode: crate::OfflineMode::default(),
             cache_dir: PathBuf::from("/tmp/cache"),
             data_dir: PathBuf::from("/tmp/data"),

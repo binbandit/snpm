@@ -46,6 +46,7 @@ fn rebuild_virtual_store_paths_scoped_package() {
 fn populate_virtual_store_keeps_workspace_configured_root_packages_local() {
     let dir = tempdir().unwrap();
     let config = SnpmConfig {
+        ignore_scripts: false,
         offline_mode: crate::OfflineMode::default(),
         cache_dir: dir.path().join("cache"),
         data_dir: dir.path().join("data"),

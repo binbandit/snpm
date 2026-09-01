@@ -19,6 +19,7 @@ fn authorization_header_uses_scoped_basic_auth() {
     registry_auth_schemes.insert("registry.example.com".to_string(), AuthScheme::Basic);
 
     let config = SnpmConfig {
+        ignore_scripts: false,
         cache_dir: PathBuf::from("/tmp/cache"),
         data_dir: PathBuf::from("/tmp/data"),
         allow_scripts: BTreeSet::new(),

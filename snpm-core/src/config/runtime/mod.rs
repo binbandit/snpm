@@ -72,6 +72,7 @@ impl SnpmConfig {
             read_remote_cache_env();
 
         SnpmConfig {
+            ignore_scripts: false,
             cache_dir,
             data_dir,
             allow_scripts,

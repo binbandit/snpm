@@ -26,10 +26,16 @@ pub(super) const DEPENDENCY_LIFECYCLE_SCRIPT_NAMES: [&str; 3] =
     ["preinstall", "install", "postinstall"];
 
 pub fn run_project_scripts(
-    _config: &SnpmConfig,
+    config: &SnpmConfig,
     _workspace: Option<&Workspace>,
     project_root: &Path,
 ) -> Result<()> {
+    // The root project's own scripts too: `--ignore-scripts` means nothing
+    // runs, not just nothing from dependencies.
+    if config.ignore_scripts {
+        return Ok(());
+    }
+
     let manifest_path = project_root.join("package.json");
     if !manifest_path.exists() {
         return Ok(());

@@ -6,6 +6,7 @@ pub mod completions;
 pub mod config;
 pub mod dlx;
 pub mod exec;
+pub mod flags;
 pub mod frozen;
 pub mod init;
 pub mod install;

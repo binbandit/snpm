@@ -1,6 +1,10 @@
 use crate::{SnpmConfig, Workspace};
 
 pub fn can_any_scripts_run(config: &SnpmConfig, workspace: Option<&Workspace>) -> bool {
+    if config.ignore_scripts {
+        return false;
+    }
+
     if !config.allow_scripts.is_empty() {
         return true;
     }
@@ -85,5 +89,23 @@ mod tests {
             },
         };
         assert!(can_any_scripts_run(&config, Some(&workspace)));
+    }
+}
+
+#[cfg(test)]
+mod ignore_scripts_tests {
+    use super::can_any_scripts_run;
+    use crate::config::SnpmConfig;
+
+    #[test]
+    fn ignore_scripts_overrides_an_allowlist() {
+        // `--ignore-scripts` is what someone reaches for when they do not trust
+        // what is about to run, so it has to win over an existing allowlist.
+        let mut config = SnpmConfig::for_tests();
+        config.allow_scripts.insert("esbuild".to_string());
+        assert!(can_any_scripts_run(&config, None));
+
+        config.ignore_scripts = true;
+        assert!(!can_any_scripts_run(&config, None));
     }
 }

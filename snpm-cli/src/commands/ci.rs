@@ -17,6 +17,9 @@ pub struct CiArgs {
     /// Target a specific workspace project by its package name
     #[arg(short = 'w', long = "workspace")]
     pub workspace: Option<String>,
+    /// Do not run any lifecycle script, from dependencies or this project
+    #[arg(long = "ignore-scripts")]
+    pub ignore_scripts: bool,
     /// Never touch the network; fail if something is not already cached
     #[arg(long, conflicts_with = "prefer_offline")]
     pub offline: bool,
@@ -98,6 +101,8 @@ pub async fn run(args: CiArgs, config: &SnpmConfig) -> Result<()> {
         workspace: args.workspace,
         offline: args.offline,
         prefer_offline: args.prefer_offline,
+        ignore_scripts: args.ignore_scripts,
+        shamefully_hoist: false,
     };
 
     super::install::run(install_args, config).await

@@ -153,6 +153,7 @@ mod tests {
 
     fn make_workspace_config() -> SnpmConfig {
         SnpmConfig {
+            ignore_scripts: false,
             offline_mode: crate::OfflineMode::default(),
             cache_dir: Path::new("/tmp/cache").to_path_buf(),
             data_dir: Path::new("/tmp/data").to_path_buf(),

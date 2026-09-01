@@ -6,8 +6,14 @@ use std::env;
 #[derive(Args, Debug)]
 pub struct InstallArgs {
     /// Skip devDependencies
-    #[arg(long)]
+    #[arg(long, visible_alias = "prod", short = 'P')]
     pub production: bool,
+    /// Do not run any lifecycle script, from dependencies or this project
+    #[arg(long = "ignore-scripts")]
+    pub ignore_scripts: bool,
+    /// Hoist every dependency to the root node_modules
+    #[arg(long = "shamefully-hoist")]
+    pub shamefully_hoist: bool,
     /// Fail if the lockfile is missing or out of date
     #[arg(long = "frozen-lockfile", alias = "immutable")]
     pub frozen_lockfile: bool,
@@ -50,6 +56,11 @@ pub async fn run(arguments: InstallArgs, config: &SnpmConfig) -> Result<()> {
 
     let config =
         &super::offline::with_offline_mode(config, arguments.offline, arguments.prefer_offline);
+    let config = &super::flags::apply_install_flags(
+        config,
+        arguments.ignore_scripts,
+        arguments.shamefully_hoist,
+    );
 
     let current_directory = env::current_dir().context("failed to determine current directory")?;
     let frozen_lockfile = super::frozen::resolve_frozen_lockfile_mode_for_flags(

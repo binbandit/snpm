@@ -86,6 +86,7 @@ mod tests {
 
     fn make_config(frozen_lockfile_default: bool) -> SnpmConfig {
         SnpmConfig {
+            ignore_scripts: false,
             offline_mode: snpm_core::OfflineMode::default(),
             cache_dir: Path::new("/tmp/snpm-cache").to_path_buf(),
             data_dir: Path::new("/tmp/snpm-data").to_path_buf(),

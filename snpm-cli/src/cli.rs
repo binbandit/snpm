@@ -122,6 +122,38 @@ mod tests {
     }
 
     #[test]
+    fn parses_pnpm_install_flag_names() {
+        for arg in ["--prod", "-P", "--production"] {
+            let cli = Cli::try_parse_from(["snpm", "install", arg]).unwrap();
+            match cli.command {
+                Command::Install(args) => assert!(args.production, "{arg}"),
+                other => panic!("expected install command, got {other:?}"),
+            }
+        }
+
+        let cli = Cli::try_parse_from(["snpm", "install", "--ignore-scripts"]).unwrap();
+        match cli.command {
+            Command::Install(args) => assert!(args.ignore_scripts),
+            other => panic!("expected install command, got {other:?}"),
+        }
+
+        let cli = Cli::try_parse_from(["snpm", "install", "--shamefully-hoist"]).unwrap();
+        match cli.command {
+            Command::Install(args) => assert!(args.shamefully_hoist),
+            other => panic!("expected install command, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn ci_accepts_ignore_scripts() {
+        let cli = Cli::try_parse_from(["snpm", "ci", "--ignore-scripts"]).unwrap();
+        match cli.command {
+            Command::Ci(args) => assert!(args.ignore_scripts),
+            other => panic!("expected ci command, got {other:?}"),
+        }
+    }
+
+    #[test]
     fn parses_install_offline_flags() {
         let cli = Cli::try_parse_from(["snpm", "install", "--offline"]).unwrap();
         match cli.command {

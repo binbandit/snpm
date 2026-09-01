@@ -48,6 +48,13 @@ pub struct ResolvedPackage {
     pub bundled_dependencies: Option<BundledDependencies>,
     pub has_bin: bool,
     pub bin: Option<BinField>,
+    /// Which of `dependencies` were declared optional.
+    ///
+    /// Optionality belongs to the edge, not the package: the same package can
+    /// be a hard requirement of one dependent and optional to another. A
+    /// failure only becomes skippable when every edge reaching it is optional.
+    #[serde(default)]
+    pub optional_dependencies: BTreeSet<String>,
     /// What this package declares it runs on. Default (empty) means anywhere.
     ///
     /// Not skipped when empty: the graph snapshot encodes this struct with
@@ -71,6 +78,39 @@ impl ResolvedPackage {
     /// Whether this package should be downloaded and linked on this machine.
     pub fn runs_on_current_platform(&self) -> bool {
         self.platform.matches_current_platform()
+    }
+}
+
+impl ResolutionGraph {
+    /// Packages every one of whose incoming edges is optional.
+    ///
+    /// A failure to fetch one of these is survivable: nothing that required it
+    /// is going to be missing something it declared it needed. A package
+    /// reachable by even one required edge is not in this set, even if other
+    /// dependents list it as optional.
+    ///
+    /// Root dependencies count as required unless the root marked them
+    /// optional, so a directly-installed package is never silently skipped.
+    pub fn optional_only_packages(&self) -> BTreeSet<PackageId> {
+        let mut required: BTreeSet<&PackageId> = BTreeSet::new();
+
+        for package in self.packages.values() {
+            for (name, id) in &package.dependencies {
+                if !package.optional_dependencies.contains(name) {
+                    required.insert(id);
+                }
+            }
+        }
+
+        for dependency in self.root.dependencies.values() {
+            required.insert(&dependency.resolved);
+        }
+
+        self.packages
+            .keys()
+            .filter(|id| !required.contains(id))
+            .cloned()
+            .collect()
     }
 }
 
@@ -102,10 +142,23 @@ impl ResolutionGraph {
     /// package actually requires fails during resolution instead - so removing
     /// these edges cannot leave a required dependency dangling.
     pub fn for_current_platform(&self) -> ResolutionGraph {
+        self.retaining(|_, package| package.runs_on_current_platform())
+    }
+
+    /// The graph without `dropped`, and without the edges pointing at them.
+    ///
+    /// Used for optional dependencies that could not be fetched: keeping the
+    /// edge would make the linker look for something that was never
+    /// materialized.
+    pub fn without_packages(&self, dropped: &BTreeSet<PackageId>) -> ResolutionGraph {
+        self.retaining(|id, _| !dropped.contains(id))
+    }
+
+    fn retaining(&self, keep: impl Fn(&PackageId, &ResolvedPackage) -> bool) -> ResolutionGraph {
         let mut packages: BTreeMap<PackageId, ResolvedPackage> = self
             .packages
             .iter()
-            .filter(|(_, package)| package.runs_on_current_platform())
+            .filter(|(id, package)| keep(id, package))
             .map(|(id, package)| (id.clone(), package.clone()))
             .collect();
 
@@ -137,6 +190,7 @@ mod tests {
 
     fn package(name: &str, platform: PlatformConstraints) -> ResolvedPackage {
         ResolvedPackage {
+            optional_dependencies: Default::default(),
             id: id(name),
             tarball: String::new(),
             integrity: None,
@@ -155,6 +209,94 @@ mod tests {
             os: vec!["definitely-not-this-os".to_string()],
             ..PlatformConstraints::default()
         }
+    }
+
+    fn package_with_deps(name: &str, deps: &[(&str, bool)]) -> ResolvedPackage {
+        let mut package = package(name, PlatformConstraints::default());
+        for (dep, optional) in deps {
+            package.dependencies.insert(dep.to_string(), id(dep));
+            if *optional {
+                package.optional_dependencies.insert(dep.to_string());
+            }
+        }
+        package
+    }
+
+    fn graph_of(packages: Vec<ResolvedPackage>, roots: &[&str]) -> ResolutionGraph {
+        ResolutionGraph {
+            root: ResolutionRoot {
+                dependencies: roots
+                    .iter()
+                    .map(|name| {
+                        (
+                            name.to_string(),
+                            RootDependency {
+                                requested: "^1".to_string(),
+                                resolved: id(name),
+                            },
+                        )
+                    })
+                    .collect(),
+            },
+            packages: packages
+                .into_iter()
+                .map(|package| (package.id.clone(), package))
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn a_package_reached_only_by_optional_edges_is_optional() {
+        let graph = graph_of(
+            vec![
+                package_with_deps("app", &[("maybe", true)]),
+                package_with_deps("maybe", &[]),
+            ],
+            &["app"],
+        );
+
+        let optional = graph.optional_only_packages();
+
+        assert!(optional.contains(&id("maybe")));
+        assert!(
+            !optional.contains(&id("app")),
+            "a root dependency is required"
+        );
+    }
+
+    #[test]
+    fn one_required_edge_makes_a_package_required() {
+        // `shared` is optional to `app` but required by `other`, so a failure
+        // to fetch it would leave `other` short of something it declared.
+        let graph = graph_of(
+            vec![
+                package_with_deps("app", &[("shared", true), ("other", false)]),
+                package_with_deps("other", &[("shared", false)]),
+                package_with_deps("shared", &[]),
+            ],
+            &["app"],
+        );
+
+        assert!(!graph.optional_only_packages().contains(&id("shared")));
+    }
+
+    #[test]
+    fn dropping_a_package_takes_its_edges_with_it() {
+        let graph = graph_of(
+            vec![
+                package_with_deps("app", &[("maybe", true)]),
+                package_with_deps("maybe", &[]),
+            ],
+            &["app"],
+        );
+
+        let pruned = graph.without_packages(&[id("maybe")].into());
+
+        assert!(!pruned.packages.contains_key(&id("maybe")));
+        assert!(
+            pruned.packages[&id("app")].dependencies.is_empty(),
+            "a dangling edge would send the linker looking for it"
+        );
     }
 
     #[test]

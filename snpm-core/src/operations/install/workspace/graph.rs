@@ -101,11 +101,23 @@ async fn load_warm_partial_graph(
         .unwrap_or_else(|| check_store_cache(config, &graph));
     let mut store_paths_map = cache_check.cached;
 
+    let mut graph = graph;
     if !cache_check.missing.is_empty() {
         console::step("Downloading missing packages");
-        let downloaded =
-            materialize_missing_packages(config, &cache_check.missing, registry_client).await?;
-        store_paths_map.extend(downloaded);
+        let optional_only = graph.optional_only_packages();
+        let downloaded = materialize_missing_packages(
+            config,
+            &cache_check.missing,
+            registry_client,
+            &optional_only,
+        )
+        .await?;
+        store_paths_map.extend(downloaded.paths);
+        // An optional dependency that could not be fetched leaves the graph
+        // too, or linking looks for what was never materialized.
+        if !downloaded.skipped.is_empty() {
+            graph = graph.without_packages(&downloaded.skipped);
+        }
     }
 
     console::step_with_count("Resolved and extracted", store_paths_map.len());
@@ -144,7 +156,7 @@ async fn load_cold_graph(
             ))
         })
         .collect::<BTreeMap<_, _>>();
-    let graph = resolve_workspace_deps(
+    let mut graph = resolve_workspace_deps(
         config,
         registry_client,
         &plan.setup.root_dependencies,
@@ -159,7 +171,11 @@ async fn load_cold_graph(
     .await?;
 
     if store_paths_map.is_empty() && !graph.packages.is_empty() {
-        store_paths_map = materialize_store(config, &graph, registry_client).await?;
+        let materialized = materialize_store(config, &graph, registry_client).await?;
+        store_paths_map = materialized.paths;
+        if !materialized.skipped.is_empty() {
+            graph = graph.without_packages(&materialized.skipped);
+        }
     }
 
     if include_dev {

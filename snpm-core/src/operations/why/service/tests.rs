@@ -21,6 +21,7 @@ fn graph_fixture() -> ResolutionGraph {
     packages.insert(
         target.clone(),
         ResolvedPackage {
+            optional_dependencies: Default::default(),
             platform: Default::default(),
             id: target.clone(),
             tarball: String::new(),
@@ -36,6 +37,7 @@ fn graph_fixture() -> ResolutionGraph {
     packages.insert(
         mid.clone(),
         ResolvedPackage {
+            optional_dependencies: Default::default(),
             platform: Default::default(),
             id: mid.clone(),
             tarball: String::new(),
@@ -51,6 +53,7 @@ fn graph_fixture() -> ResolutionGraph {
     packages.insert(
         top.clone(),
         ResolvedPackage {
+            optional_dependencies: Default::default(),
             platform: Default::default(),
             id: top.clone(),
             tarball: String::new(),

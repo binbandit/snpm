@@ -121,6 +121,7 @@ mod tests {
             version: "1.0.0".to_string(),
         };
         let package = ResolvedPackage {
+            optional_dependencies: Default::default(),
             id: id.clone(),
             tarball: format!("file://{}", path.display()),
             integrity: None,

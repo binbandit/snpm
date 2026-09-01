@@ -48,6 +48,15 @@ pub struct LockPackage {
     pub has_bin: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bin: Option<BinField>,
+    /// Which of `dependencies` this package declared optional. Recorded so a
+    /// lockfile-driven install can still tell a missing optional dependency
+    /// from a missing required one.
+    #[serde(
+        default,
+        skip_serializing_if = "BTreeMap::is_empty",
+        rename = "optionalDependencies"
+    )]
+    pub optional_dependencies: BTreeMap<String, String>,
     /// The `os`/`cpu`/`libc` this package declares. Recorded so a lockfile
     /// written on one platform still describes the variants another platform
     /// needs - without it, a macOS lockfile omits every Linux binary.

@@ -114,7 +114,7 @@ Public module exports in `snpm-core/src/lib.rs`:
 - Lockfile path: `snpm-lock.yaml`.
 - Schema version currently supported: `1`.
 - Root entries store `requested` plus `version`/`optional` metadata, and `package` when the entry is an npm alias (edge name differs from the resolved package).
-- Package entries include name/version/tarball/integrity/dependencies/peerDependencies/bundledDependencies/hasBin. Packages are keyed by their *resolved* identity (`real-name@version`); alias names live only on edges.
+- Package entries include name/version/tarball/integrity/dependencies/optionalDependencies/peerDependencies/bundledDependencies/hasBin. `optionalDependencies` names the subset of `dependencies` declared optional, so a lockfile-driven install can still tell a missing optional dependency from a missing required one: a package reached only through optional edges is skipped with a warning when it cannot be fetched, and one reached by any required edge still fails the install. Packages are keyed by their *resolved* identity (`real-name@version`); alias names live only on edges.
 - Peer ranges are persisted so `SNPM_STRICT_PEERS` validation also works for graphs rebuilt from the lockfile, not just cold resolves.
 - A binary sidecar (`snpm-lock.bin`, format v4, postcard-encoded) is written beside the YAML for fast loads; it embeds a SHA-256 of the YAML and falls back to YAML parsing on any mismatch. A sidecar that exists but fails to decode (stale hash, older format version) is rewritten after the YAML parse, so a format bump costs one slow read rather than every read.
 - Lockfile writes occur for install-plan paths where `include_dev = true`; production-only paths skip dev resolution and avoid writing dev-inclusive lockfile updates.

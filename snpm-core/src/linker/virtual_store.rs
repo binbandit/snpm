@@ -1109,6 +1109,7 @@ mod tests {
 
     fn make_graph(id: &PackageId) -> ResolutionGraph {
         let pkg = ResolvedPackage {
+            optional_dependencies: Default::default(),
             platform: Default::default(),
             id: id.clone(),
             tarball: String::new(),
@@ -1145,6 +1146,7 @@ mod tests {
         child_id: &PackageId,
     ) -> ResolutionGraph {
         let root_pkg = ResolvedPackage {
+            optional_dependencies: Default::default(),
             platform: Default::default(),
             id: root_id.clone(),
             tarball: String::new(),
@@ -1156,6 +1158,7 @@ mod tests {
             bin: None,
         };
         let child_pkg = ResolvedPackage {
+            optional_dependencies: Default::default(),
             platform: Default::default(),
             id: child_id.clone(),
             tarball: String::new(),
@@ -1468,6 +1471,7 @@ mod tests {
             graph.packages.insert(
                 react_id.clone(),
                 ResolvedPackage {
+                    optional_dependencies: Default::default(),
                     platform: Default::default(),
                     id: react_id,
                     tarball: String::new(),
@@ -1608,6 +1612,7 @@ mod tests {
             graph.packages.insert(
                 id.clone(),
                 ResolvedPackage {
+                    optional_dependencies: Default::default(),
                     platform: Default::default(),
                     id: id.clone(),
                     tarball: String::new(),

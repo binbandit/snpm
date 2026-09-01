@@ -134,6 +134,7 @@ mod tests {
         .unwrap();
 
         let pkg = ResolvedPackage {
+            optional_dependencies: Default::default(),
             platform: Default::default(),
             id: id.clone(),
             tarball: String::new(),

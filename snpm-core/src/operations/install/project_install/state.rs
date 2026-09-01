@@ -132,19 +132,31 @@ pub(super) async fn resolve_install_state(
 
             store_paths = cache_check.cached;
 
+            let mut graph = graph;
             if !cache_check.missing.is_empty() {
                 console::step("Downloading missing packages");
                 let materialize_start = Instant::now();
-                let downloaded =
-                    materialize_missing_packages(config, &cache_check.missing, client()).await?;
+                let optional_only = graph.optional_only_packages();
+                let downloaded = materialize_missing_packages(
+                    config,
+                    &cache_check.missing,
+                    client(),
+                    &optional_only,
+                )
+                .await?;
 
                 console::verbose(&format!(
                     "downloaded {} missing packages in {:.3}s",
-                    downloaded.len(),
+                    downloaded.paths.len(),
                     materialize_start.elapsed().as_secs_f64()
                 ));
 
-                store_paths.extend(downloaded);
+                store_paths.extend(downloaded.paths);
+                // An optional dependency that could not be fetched leaves the
+                // graph too, or linking looks for what was never materialized.
+                if !downloaded.skipped.is_empty() {
+                    graph = graph.without_packages(&downloaded.skipped);
+                }
             }
 
             console::step_with_count("Resolved, downloaded and extracted", store_paths.len());

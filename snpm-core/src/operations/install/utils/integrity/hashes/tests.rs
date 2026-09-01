@@ -9,6 +9,7 @@ fn make_graph() -> ResolutionGraph {
         version: "1.0.0".to_string(),
     };
     let pkg = ResolvedPackage {
+        optional_dependencies: Default::default(),
         platform: Default::default(),
         id: id.clone(),
         tarball: "https://example.com/pkg.tgz".to_string(),
@@ -51,6 +52,7 @@ fn compute_lockfile_hash_changes_with_different_graph() {
         version: "2.0.0".to_string(),
     };
     let pkg = ResolvedPackage {
+        optional_dependencies: Default::default(),
         platform: Default::default(),
         id: id.clone(),
         tarball: "https://example.com/other.tgz".to_string(),

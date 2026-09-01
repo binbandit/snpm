@@ -213,6 +213,7 @@ fn build_packages(
         }
 
         let lock_package = LockPackage {
+            optional_dependencies: Default::default(),
             platform: Default::default(),
             name: name.clone(),
             version: version.clone(),

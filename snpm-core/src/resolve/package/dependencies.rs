@@ -72,7 +72,7 @@ impl<'a> ResolverContext<'a> {
         &self,
         package_id: &PackageId,
         version_meta: &RegistryVersion,
-    ) -> crate::Result<BTreeMap<String, PackageId>> {
+    ) -> crate::Result<ResolvedDependencies> {
         let bundled = bundled_dependency_names(version_meta);
         let (required, optional) = join(
             self.resolve_required_dependencies(package_id, version_meta, &bundled),
@@ -81,11 +81,16 @@ impl<'a> ResolverContext<'a> {
         .await;
 
         let mut dependencies = required?;
+        let mut optional_names = BTreeSet::new();
         for (name, id) in optional {
+            optional_names.insert(name.clone());
             dependencies.insert(name, id);
         }
 
-        Ok(dependencies)
+        Ok(ResolvedDependencies {
+            dependencies,
+            optional: optional_names,
+        })
     }
 
     async fn resolve_required_dependencies(
@@ -167,4 +172,13 @@ impl<'a> ResolverContext<'a> {
 
         join_all(futures).await.into_iter().flatten().collect()
     }
+}
+
+/// A package's resolved edges, with the optional ones named.
+///
+/// They travel together because optionality is a property of the edge: the
+/// dependency map alone cannot say whether a missing package is fatal.
+pub(super) struct ResolvedDependencies {
+    pub dependencies: BTreeMap<String, PackageId>,
+    pub optional: BTreeSet<String>,
 }

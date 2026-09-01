@@ -16,6 +16,7 @@ pub(super) fn build_package_nodes(lockfile: &Lockfile) -> BTreeMap<PackageId, Re
         packages.insert(
             id.clone(),
             ResolvedPackage {
+                optional_dependencies: lock_pkg.optional_dependencies.keys().cloned().collect(),
                 platform: lock_pkg.platform.clone(),
                 id,
                 tarball: lock_pkg.tarball.clone(),

@@ -84,6 +84,16 @@ fn build_packages(graph: &ResolutionGraph) -> BTreeMap<String, LockPackage> {
         packages.insert(
             package_key(&package.id.name, &package.id.version),
             LockPackage {
+                optional_dependencies: package
+                    .optional_dependencies
+                    .iter()
+                    .filter_map(|name| {
+                        package
+                            .dependencies
+                            .get(name)
+                            .map(|id| (name.clone(), package_key(&id.name, &id.version)))
+                    })
+                    .collect(),
                 platform: package.platform.clone(),
                 name: package.id.name.clone(),
                 version: package.id.version.clone(),

@@ -26,6 +26,7 @@ pub(super) fn ensure_platform_compatible(
 
 pub(super) fn build_placeholder(id: &PackageId, version_meta: &RegistryVersion) -> ResolvedPackage {
     ResolvedPackage {
+        optional_dependencies: Default::default(),
         platform: PlatformConstraints {
             os: version_meta.os.clone(),
             cpu: version_meta.cpu.clone(),

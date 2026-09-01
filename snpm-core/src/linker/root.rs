@@ -243,6 +243,7 @@ mod tests {
             packages: BTreeMap::from([(
                 package_id.clone(),
                 ResolvedPackage {
+                    optional_dependencies: Default::default(),
                     platform: Default::default(),
                     id: package_id,
                     tarball: String::new(),
@@ -296,6 +297,7 @@ mod tests {
             packages: BTreeMap::from([(
                 package_id.clone(),
                 ResolvedPackage {
+                    optional_dependencies: Default::default(),
                     platform: Default::default(),
                     id: package_id,
                     tarball: String::new(),
@@ -339,6 +341,7 @@ mod bin_conflict_tests {
             version: "1.0.0".to_string(),
         };
         let package = ResolvedPackage {
+            optional_dependencies: Default::default(),
             id: id.clone(),
             tarball: String::new(),
             integrity: None,

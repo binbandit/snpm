@@ -30,7 +30,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 const MAGIC: [u8; 4] = *b"SNPB";
-const FORMAT_VERSION: u32 = 5;
+const FORMAT_VERSION: u32 = 6;
 const HEADER_LEN: usize = 4 + 4 + 32;
 
 #[derive(Serialize, Deserialize)]
@@ -60,6 +60,7 @@ struct BinPackage {
     has_bin: bool,
     bin: Option<BinBinField>,
     platform: PlatformConstraints,
+    optional_dependencies: BTreeMap<String, String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -101,6 +102,7 @@ impl From<&Lockfile> for BinLockfile {
                     (
                         key.clone(),
                         BinPackage {
+                            optional_dependencies: package.optional_dependencies.clone(),
                             platform: package.platform.clone(),
                             name: package.name.clone(),
                             version: package.version.clone(),
@@ -159,6 +161,7 @@ impl From<BinLockfile> for Lockfile {
                     (
                         key,
                         LockPackage {
+                            optional_dependencies: Default::default(),
                             platform: package.platform,
                             name: package.name,
                             version: package.version,
@@ -300,6 +303,7 @@ mod tests {
         packages.insert(
             "is-odd@3.0.1".to_string(),
             LockPackage {
+                optional_dependencies: Default::default(),
                 platform: PlatformConstraints {
                     os: vec!["linux".to_string()],
                     cpu: vec!["x64".to_string()],
@@ -322,6 +326,7 @@ mod tests {
         packages.insert(
             "tool@1.0.0".to_string(),
             LockPackage {
+                optional_dependencies: Default::default(),
                 platform: Default::default(),
                 name: "tool".to_string(),
                 version: "1.0.0".to_string(),
@@ -337,6 +342,7 @@ mod tests {
         packages.insert(
             "multi@2.0.0".to_string(),
             LockPackage {
+                optional_dependencies: Default::default(),
                 platform: Default::default(),
                 name: "multi".to_string(),
                 version: "2.0.0".to_string(),

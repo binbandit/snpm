@@ -11,6 +11,7 @@ fn write_and_read_round_trip() {
         version: "1.0.0".to_string(),
     };
     let pkg = ResolvedPackage {
+        optional_dependencies: Default::default(),
         platform: Default::default(),
         id: id.clone(),
         tarball: "https://example.com/test-pkg-1.0.0.tgz".to_string(),
@@ -61,6 +62,7 @@ fn aliased_root_dependency_round_trips_with_real_package_identity() {
         version: "2.1.0".to_string(),
     };
     let pkg = ResolvedPackage {
+        optional_dependencies: Default::default(),
         platform: Default::default(),
         id: real_id.clone(),
         tarball: "https://example.com/real-pkg-2.1.0.tgz".to_string(),
@@ -121,6 +123,7 @@ fn write_emits_binary_sidecar_alongside_yaml() {
         version: "1.0.0".to_string(),
     };
     let pkg = ResolvedPackage {
+        optional_dependencies: Default::default(),
         platform: Default::default(),
         id: id.clone(),
         tarball: "https://example.com/test-pkg-1.0.0.tgz".to_string(),
@@ -166,6 +169,7 @@ fn read_falls_back_to_yaml_when_sidecar_is_stale() {
         version: "1.0.0".to_string(),
     };
     let pkg = ResolvedPackage {
+        optional_dependencies: Default::default(),
         platform: Default::default(),
         id: id.clone(),
         tarball: "https://example.com/kept-1.0.0.tgz".to_string(),
@@ -257,6 +261,7 @@ fn write_then_read_round_trips_repeatedly_via_sidecar() {
         version: "1.0.0".to_string(),
     };
     let pkg = ResolvedPackage {
+        optional_dependencies: Default::default(),
         platform: Default::default(),
         id: id.clone(),
         tarball: "https://example.com/round-trip-1.0.0.tgz".to_string(),
@@ -302,6 +307,7 @@ fn whitespace_only_yaml_edit_invalidates_sidecar() {
         version: "1.0.0".to_string(),
     };
     let pkg = ResolvedPackage {
+        optional_dependencies: Default::default(),
         platform: Default::default(),
         id: id.clone(),
         tarball: "https://example.com/pkg-1.0.0.tgz".to_string(),
@@ -376,6 +382,7 @@ fn lockfile_to_graph(lockfile: &crate::lockfile::types::Lockfile) -> ResolutionG
                 version: entry.version.clone(),
             };
             let pkg = ResolvedPackage {
+                optional_dependencies: Default::default(),
                 platform: Default::default(),
                 id: id.clone(),
                 tarball: entry.tarball.clone(),

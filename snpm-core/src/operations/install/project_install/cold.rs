@@ -3,6 +3,7 @@ use crate::console;
 use crate::resolve::{self, PackageId, ResolutionGraph};
 use crate::store;
 use crate::{Result, SnpmConfig, SnpmError};
+use std::collections::BTreeSet;
 
 use futures::lock::Mutex;
 use std::collections::BTreeMap;
@@ -12,6 +13,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 use tokio::sync::Semaphore;
 use tokio::task::JoinHandle;
+
+/// A store fetch in flight. The package id travels with the result so a failure
+/// can be matched against the optional-only set once resolution finishes.
+type StoreTask = JoinHandle<(PackageId, Result<()>)>;
 
 pub(super) async fn resolve_cold_install(
     config: &SnpmConfig,
@@ -25,7 +30,7 @@ pub(super) async fn resolve_cold_install(
     console::verbose("cold path: full resolution required");
 
     let store_paths = Arc::new(Mutex::new(BTreeMap::<PackageId, PathBuf>::new()));
-    let store_tasks: Arc<Mutex<Vec<JoinHandle<Result<()>>>>> = Arc::new(Mutex::new(Vec::new()));
+    let store_tasks: Arc<Mutex<Vec<StoreTask>>> = Arc::new(Mutex::new(Vec::new()));
     let store_task_limit = Arc::new(Semaphore::new(store::store_task_concurrency(config)));
 
     let resolve_started = Instant::now();
@@ -87,12 +92,19 @@ pub(super) async fn resolve_cold_install(
 
                     let package_id = package.id.clone();
                     let handle = tokio::spawn(async move {
-                        let _permit =
-                            store::acquire_store_task_permit(task_limit, &package_id).await?;
-                        let path = store::ensure_package(&config, &package, &client).await?;
-                        let mut map = paths.lock().await;
-                        map.insert(package_id, path);
-                        Ok::<(), SnpmError>(())
+                        // The id travels with the result so the join below can
+                        // tell whether a failure was an optional dependency.
+                        let reported = package_id.clone();
+                        let outcome = async move {
+                            let _permit =
+                                store::acquire_store_task_permit(task_limit, &package_id).await?;
+                            let path = store::ensure_package(&config, &package, &client).await?;
+                            let mut map = paths.lock().await;
+                            map.insert(package_id, path);
+                            Ok::<(), SnpmError>(())
+                        }
+                        .await;
+                        (reported, outcome)
                     });
 
                     tasks.lock().await.push(handle);
@@ -138,12 +150,19 @@ pub(super) async fn resolve_cold_install(
 
                     let package_id = package.id.clone();
                     let handle = tokio::spawn(async move {
-                        let _permit =
-                            store::acquire_store_task_permit(task_limit, &package_id).await?;
-                        let path = store::ensure_package(&config, &package, &client).await?;
-                        let mut map = paths.lock().await;
-                        map.insert(package_id, path);
-                        Ok::<(), SnpmError>(())
+                        // The id travels with the result so the join below can
+                        // tell whether a failure was an optional dependency.
+                        let reported = package_id.clone();
+                        let outcome = async move {
+                            let _permit =
+                                store::acquire_store_task_permit(task_limit, &package_id).await?;
+                            let path = store::ensure_package(&config, &package, &client).await?;
+                            let mut map = paths.lock().await;
+                            map.insert(package_id, path);
+                            Ok::<(), SnpmError>(())
+                        }
+                        .await;
+                        (reported, outcome)
                     });
 
                     tasks.lock().await.push(handle);
@@ -168,12 +187,34 @@ pub(super) async fn resolve_cold_install(
     console::verbose(&format!("joining {} store tasks", handles.len()));
 
     let store_wait_started = Instant::now();
+    // A package reached only through optional edges may fail to fetch without
+    // failing the install: nothing that required it is left short. One reached
+    // by any required edge still fails.
+    let optional_only = graph.optional_only_packages();
+    let mut skipped: BTreeSet<PackageId> = BTreeSet::new();
     for handle in handles {
-        let result = handle.await.map_err(|error| SnpmError::StoreTask {
+        let (id, result) = handle.await.map_err(|error| SnpmError::StoreTask {
             reason: error.to_string(),
         })?;
-        result?;
+        if let Err(error) = result {
+            if !optional_only.contains(&id) {
+                return Err(error);
+            }
+            console::warn(&format!(
+                "skipping optional dependency {}@{}: {error}",
+                id.name, id.version
+            ));
+            skipped.insert(id);
+        }
     }
+
+    // Dropped from the graph as well, or the linker looks for something that
+    // was never materialized.
+    let mut graph = if skipped.is_empty() {
+        graph
+    } else {
+        graph.without_packages(&skipped)
+    };
 
     console::verbose(&format!(
         "store tasks completed in {:.3}s",
@@ -188,8 +229,12 @@ pub(super) async fn resolve_cold_install(
     if store_paths_map.is_empty() && !graph.packages.is_empty() {
         console::verbose("no store tasks were scheduled; materializing store on demand");
         let materialize_start = Instant::now();
-        store_paths_map =
+        let materialized =
             super::super::utils::materialize_store(config, &graph, registry_client).await?;
+        store_paths_map = materialized.paths;
+        if !materialized.skipped.is_empty() {
+            graph = graph.without_packages(&materialized.skipped);
+        }
         console::verbose(&format!(
             "materialized store in {:.3}s (packages={})",
             materialize_start.elapsed().as_secs_f64(),

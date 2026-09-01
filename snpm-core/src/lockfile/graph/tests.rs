@@ -59,6 +59,7 @@ fn to_graph_reconstructs_dependencies() {
             (
                 "express@4.18.2".to_string(),
                 LockPackage {
+                    optional_dependencies: Default::default(),
                     platform: Default::default(),
                     name: "express".to_string(),
                     version: "4.18.2".to_string(),
@@ -77,6 +78,7 @@ fn to_graph_reconstructs_dependencies() {
             (
                 "body-parser@1.20.0".to_string(),
                 LockPackage {
+                    optional_dependencies: Default::default(),
                     platform: Default::default(),
                     name: "body-parser".to_string(),
                     version: "1.20.0".to_string(),

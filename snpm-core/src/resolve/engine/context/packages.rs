@@ -1,7 +1,7 @@
 use super::super::super::types::{PackageId, ResolvedPackage};
 use super::ResolverContext;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 impl<'a> ResolverContext<'a> {
     pub(in crate::resolve) async fn package_already_resolved(&self, id: &PackageId) -> bool {
@@ -29,9 +29,11 @@ impl<'a> ResolverContext<'a> {
         &self,
         id: &PackageId,
         dependencies: BTreeMap<String, PackageId>,
+        optional: BTreeSet<String>,
     ) {
         if let Some(package) = self.state.packages.lock().await.get_mut(id) {
             package.dependencies = dependencies;
+            package.optional_dependencies = optional;
         }
     }
 

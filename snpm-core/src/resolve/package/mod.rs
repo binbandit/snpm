@@ -153,7 +153,8 @@ impl<'a> ResolverContext<'a> {
                 return Err(error);
             }
         };
-        self.update_dependencies(&id, dependencies).await;
+        self.update_dependencies(&id, dependencies.dependencies, dependencies.optional)
+            .await;
 
         Ok(id)
     }

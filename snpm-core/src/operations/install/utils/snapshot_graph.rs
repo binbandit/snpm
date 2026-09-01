@@ -20,7 +20,7 @@ use crate::resolve::{
 };
 
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(super) struct SnapshotGraph {
@@ -38,6 +38,7 @@ struct SnapshotRootDependency {
 struct SnapshotPackage {
     id: PackageId,
     platform: PlatformConstraints,
+    optional_dependencies: BTreeSet<String>,
     tarball: String,
     integrity: Option<String>,
     dependencies: BTreeMap<String, PackageId>,
@@ -127,6 +128,7 @@ impl From<&ResolvedPackage> for SnapshotPackage {
                 },
             ),
             platform: package.platform.clone(),
+            optional_dependencies: package.optional_dependencies.clone(),
             has_bin: package.has_bin,
             bin: package.bin.as_ref().map(|bin| match bin {
                 BinField::Single(value) => SnapshotBin::Single(value.clone()),
@@ -140,6 +142,7 @@ impl From<SnapshotPackage> for ResolvedPackage {
     fn from(package: SnapshotPackage) -> Self {
         Self {
             platform: package.platform,
+            optional_dependencies: package.optional_dependencies,
             id: package.id,
             tarball: package.tarball,
             integrity: package.integrity,
@@ -187,6 +190,7 @@ mod tests {
             packages: BTreeMap::from([(
                 id.clone(),
                 ResolvedPackage {
+                    optional_dependencies: Default::default(),
                     platform: Default::default(),
                     id: id.clone(),
                     tarball: "https://example.com/tool.tgz".to_string(),

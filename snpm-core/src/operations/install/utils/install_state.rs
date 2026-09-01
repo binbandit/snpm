@@ -771,6 +771,7 @@ mod tests {
             packages: BTreeMap::from([(
                 id.clone(),
                 ResolvedPackage {
+                    optional_dependencies: Default::default(),
                     platform: Default::default(),
                     id: id.clone(),
                     tarball: "https://example.com/dep.tgz".to_string(),

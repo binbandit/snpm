@@ -36,6 +36,7 @@ fn make_seed_graph_for_chain() -> ResolutionGraph {
             (
                 foo.clone(),
                 ResolvedPackage {
+                    optional_dependencies: Default::default(),
                     platform: Default::default(),
                     id: foo.clone(),
                     tarball: "https://registry.example/foo.tgz".to_string(),
@@ -50,6 +51,7 @@ fn make_seed_graph_for_chain() -> ResolutionGraph {
             (
                 bar.clone(),
                 ResolvedPackage {
+                    optional_dependencies: Default::default(),
                     platform: Default::default(),
                     id: bar.clone(),
                     tarball: "https://registry.example/bar.tgz".to_string(),
@@ -103,6 +105,7 @@ fn make_parent_scoped_graph() -> (ResolutionGraph, PackageId, PackageId, Package
                 (
                     foo.clone(),
                     ResolvedPackage {
+                        optional_dependencies: Default::default(),
                         platform: Default::default(),
                         id: foo.clone(),
                         tarball: "https://registry.example/foo.tgz".to_string(),
@@ -117,6 +120,7 @@ fn make_parent_scoped_graph() -> (ResolutionGraph, PackageId, PackageId, Package
                 (
                     bar_parent.clone(),
                     ResolvedPackage {
+                        optional_dependencies: Default::default(),
                         platform: Default::default(),
                         id: bar_parent.clone(),
                         tarball: "https://registry.example/bar-parent.tgz".to_string(),
@@ -131,6 +135,7 @@ fn make_parent_scoped_graph() -> (ResolutionGraph, PackageId, PackageId, Package
                 (
                     bar_root.clone(),
                     ResolvedPackage {
+                        optional_dependencies: Default::default(),
                         platform: Default::default(),
                         id: bar_root.clone(),
                         tarball: "https://registry.example/bar-root.tgz".to_string(),

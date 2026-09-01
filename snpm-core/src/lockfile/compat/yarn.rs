@@ -139,6 +139,7 @@ fn parse_classic_str(
         packages.insert(
             seed.dep_path.clone(),
             LockPackage {
+                optional_dependencies: Default::default(),
                 platform: Default::default(),
                 name: seed.name,
                 version: seed.version,
@@ -291,6 +292,7 @@ fn parse_berry_str(
         packages.insert(
             seed.dep_path.clone(),
             LockPackage {
+                optional_dependencies: Default::default(),
                 platform: Default::default(),
                 name: seed.name,
                 version: seed.version,

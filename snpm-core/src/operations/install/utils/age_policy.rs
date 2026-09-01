@@ -119,6 +119,7 @@ mod tests {
 
     fn package_with_tarball(tarball: &str) -> ResolvedPackage {
         ResolvedPackage {
+            optional_dependencies: Default::default(),
             platform: Default::default(),
             id: PackageId {
                 name: "pkg".to_string(),
@@ -191,6 +192,7 @@ mod tests {
             packages: BTreeMap::from([(
                 id.clone(),
                 ResolvedPackage {
+                    optional_dependencies: Default::default(),
                     platform: Default::default(),
                     id,
                     tarball,

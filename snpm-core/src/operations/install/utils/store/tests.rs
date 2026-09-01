@@ -29,6 +29,7 @@ fn check_store_cache_uses_detected_package_root() {
         version: "1.19.6".to_string(),
     };
     let pkg = ResolvedPackage {
+        optional_dependencies: Default::default(),
         platform: Default::default(),
         id: id.clone(),
         tarball: "https://example.com/types-body-parser.tgz".to_string(),
@@ -76,6 +77,7 @@ fn check_store_cache_uses_store_residency_index_when_present() {
     .unwrap();
 
     let pkg = ResolvedPackage {
+        optional_dependencies: Default::default(),
         platform: Default::default(),
         id: id.clone(),
         tarball: "https://example.com/types-body-parser.tgz".to_string(),
@@ -121,6 +123,7 @@ fn check_cache_for_conflicting_entry(
         version: "1.0.0".to_string(),
     };
     let pkg = ResolvedPackage {
+        optional_dependencies: Default::default(),
         platform: Default::default(),
         id: id.clone(),
         tarball: "https://example.com/left-pad.tgz".to_string(),

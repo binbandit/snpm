@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [2026.8.25] - 2026-08-25
+## [2026.9.2] - 2026-09-02
 
 ### <!-- 0 -->🚀 Features
 
@@ -58,6 +58,13 @@ All notable changes to this project will be documented in this file.
 - Npm-compat polish — publish-safe workspace specs, save-exact/prefix, outdated/upgrade latest, overrides, ci, and hardening (#4) ([9aa7c66](https://github.com/binbandit/snpm/commit/9aa7c66984c4ee3758429c7bbb2cb738578572f2))
 - *(linker)* Write node_modules/.modules.yaml so tools can find the store ([5b279d8](https://github.com/binbandit/snpm/commit/5b279d89a86bde0876371b0e1f92f37f125c8509))
 - *(store)* Allow tuning extraction and download concurrency ([4e93048](https://github.com/binbandit/snpm/commit/4e930486ddec4e0a27d4acbd05d0439127f4ee27))
+- *(install)* Honor --offline and --prefer-offline ([0bcc1a9](https://github.com/binbandit/snpm/commit/0bcc1a9429723575f5746fd59a29fbe3d1b1adef))
+- *(config)* Support npm username and _password registry credentials ([9cd6a50](https://github.com/binbandit/snpm/commit/9cd6a50b2f156f8e636894804275cba5c6fa8f87))
+- *(workspace)* Parse the tasks section of pnpm-workspace.yaml ([22cfe72](https://github.com/binbandit/snpm/commit/22cfe7249e0ac7b3d716e30d62469cc85b89ac3d))
+- *(run)* Build the workspace task dependency graph ([09f96d0](https://github.com/binbandit/snpm/commit/09f96d0f7e57af102a4070092d0323ac9a2323ee))
+- *(run)* Schedule workspace tasks concurrently in dependency order ([6132504](https://github.com/binbandit/snpm/commit/61325045439aa12d94e81317e60d38d9e2e1c502))
+- *(resolve)* Warn about deprecated packages ([75c12c6](https://github.com/binbandit/snpm/commit/75c12c6d40c060a53e085a295b1bcc72362ee556))
+- *(install)* Accept pnpm's prod, ignore-scripts and hoist flags ([7162ff8](https://github.com/binbandit/snpm/commit/7162ff878fc6e4c5742f88322cfde9a493015b38))
 
 ### <!-- 1 -->🐛 Bug Fixes
 
@@ -134,6 +141,29 @@ All notable changes to this project will be documented in this file.
 - *(benchmarks)* Make cold and warm scenarios measure what they claim ([666aba8](https://github.com/binbandit/snpm/commit/666aba89d048fcc8ce594a75ece55b66538a157a))
 - *(benchmarks)* Give each package manager its own project directory ([e79c711](https://github.com/binbandit/snpm/commit/e79c7114db356ba735522cf32865a8f784e44e65))
 - *(benchmarks)* Time the install, not the teardown ([b38c2a6](https://github.com/binbandit/snpm/commit/b38c2a6d60cfdffcd20f7b698a79de66c38f3251))
+- *(config)* Stop a project .npmrc redirecting the home auth token ([0e9c519](https://github.com/binbandit/snpm/commit/0e9c519c6e2035ddef3be47c0b13329191c5d17a))
+- *(linker)* Sanitize package identity before it becomes a store path ([41d41bd](https://github.com/binbandit/snpm/commit/41d41bd740dd9dbade02e766620fa78848fb6a23))
+- *(git)* Keep repository credentials out of the cache path and lockfile ([1b9e546](https://github.com/binbandit/snpm/commit/1b9e546c64df2c293a0b242eb33535b7a1569d70))
+- *(store)* Verify a cached package is the one the lockfile resolved ([f66c88c](https://github.com/binbandit/snpm/commit/f66c88c550b07305832c7bb02b2c14394c641d28))
+- *(linker)* Bound the virtual store segment in bytes, not characters ([b38d4c3](https://github.com/binbandit/snpm/commit/b38d4c330c5ae1cfe6f8506eff26e80595ca8c08))
+- *(git)* Strip credentials from scp-style remotes too ([18f2b7b](https://github.com/binbandit/snpm/commit/18f2b7b10e1412d7f8bf20484c8ec3ec26831c5d))
+- *(store)* Backfill entries that predate the recorded integrity ([5859094](https://github.com/binbandit/snpm/commit/585909439991c99bbb95a242c8356768f31bdab4))
+- *(http)* Retry a download that fails part-way through the body ([aeed802](https://github.com/binbandit/snpm/commit/aeed802a75a79217088496e6f05c4e716f736c65))
+- *(workspace)* Accept a pnpm-workspace.yaml that only carries settings ([353113c](https://github.com/binbandit/snpm/commit/353113caa975a3d335f44566f6059ba53abb53f1))
+- *(cli)* Report a failing script's own exit code ([60d89fa](https://github.com/binbandit/snpm/commit/60d89fa8501690bbed8b18856f52224f0279f57d))
+- *(git)* Never let a git subprocess wait on a credential prompt ([ce3ff30](https://github.com/binbandit/snpm/commit/ce3ff30498a9c6a4c6fa561d1280c80242c0a4b1))
+- *(resolve)* Record every platform variant in the lockfile ([8064ef2](https://github.com/binbandit/snpm/commit/8064ef217863b78554b4654d2b44a00dd7aebad3))
+- *(workspace)* Honor overrides declared in pnpm-workspace.yaml ([e1914a6](https://github.com/binbandit/snpm/commit/e1914a60ada2ff8206dd4c31f072f9737449eafd))
+- *(install)* Reinstall a file: dependency when its source changes ([0eb41c4](https://github.com/binbandit/snpm/commit/0eb41c4833e92edff1fa82eefd673248bc5549e4))
+- *(lockfile)* Never migrate a git dependency into a registry tarball ([5ae6908](https://github.com/binbandit/snpm/commit/5ae69080f349c58a7e2b4fa3b631adb1f4756085))
+- *(workspace)* Keep node_modules and dot directories out of project globs ([06e4844](https://github.com/binbandit/snpm/commit/06e4844a8e544562b073d5397a2ef6991d60831a))
+- *(linker)* Relink bins after lifecycle scripts build their targets ([5a872a6](https://github.com/binbandit/snpm/commit/5a872a68c941d01b4566fc0146675d1acea74223))
+- *(linker)* Decide a contested bin name before writing it ([a204c6d](https://github.com/binbandit/snpm/commit/a204c6dba28bd5dce85e22d4928a11b230ae8d13))
+- *(lockfile)* Write the lockfile and its sidecar atomically ([fa9036e](https://github.com/binbandit/snpm/commit/fa9036e3c10477a956b3e49a01270e7f23fd3cc5))
+- *(add)* Accept git dependencies in snpm add ([5887bc0](https://github.com/binbandit/snpm/commit/5887bc06c82878c838269ed7a6ffe603548fcab4))
+- *(add)* Classify git specs through detect_manifest_protocol ([358918c](https://github.com/binbandit/snpm/commit/358918c62643f9b3aa305e0a51274854140c0274))
+- *(git)* Stop concurrent installs racing the same clone ([5de6741](https://github.com/binbandit/snpm/commit/5de67414e0b44bd2c2a3061625b621069def57ec))
+- *(install)* Survive an optional dependency that cannot be fetched ([4f760d6](https://github.com/binbandit/snpm/commit/4f760d65bc62e45bee36f39fd7895ef58ac9dec2))
 
 ### <!-- 2 -->♻️ Refactor
 
@@ -145,6 +175,8 @@ All notable changes to this project will be documented in this file.
 - *(snpm-core)* Reorganize modules by responsibility ([f2cb9f4](https://github.com/binbandit/snpm/commit/f2cb9f4f389d731303ca06dcf2f94f9fe6d36f15))
 - *(snpm-cli)* Split command handlers by concern ([b400705](https://github.com/binbandit/snpm/commit/b4007053c8f00cdc9d61da3292aadd07f13cd87a))
 - Replace runtime panic paths with recoverable errors ([b6bca66](https://github.com/binbandit/snpm/commit/b6bca669c62a07b66762147a741c0983544bdb10))
+- *(config)* Let apply_rc_entry report what it changed ([7e6a88b](https://github.com/binbandit/snpm/commit/7e6a88b529c1c5ea3df1cccbda4772bf5be0b755))
+- *(core)* Format digests with hex::encode ([ec19c81](https://github.com/binbandit/snpm/commit/ec19c812523618d4e9d94e4e2bb18c4c14027990))
 
 ### <!-- 3 -->📚 Documentation
 
@@ -172,6 +204,7 @@ All notable changes to this project will be documented in this file.
 - *(site)* Refresh landing page UI and bump version chips ([4e2d703](https://github.com/binbandit/snpm/commit/4e2d703aa8131e0f258008e28a98397255ec34a5))
 - Point package metadata at snpm.io ([6147354](https://github.com/binbandit/snpm/commit/61473546686b81f3b31a2c1e23f5b40cafdd58ed))
 - Record .modules.yaml and why vite stays project-local ([34cb31e](https://github.com/binbandit/snpm/commit/34cb31e9122e77e363dfb2074048dd385d0e539b))
+- Record workspace tasks and the pnpm 10 config moves ([64265b5](https://github.com/binbandit/snpm/commit/64265b5111fb18e183cfb4f5f5603d4df8fc8e78))
 
 ### <!-- 4 -->⚡ Performance
 
@@ -233,6 +266,9 @@ All notable changes to this project will be documented in this file.
 - *(store)* Cover streaming-extract error paths; truncate cached blob to actual size ([1f82c21](https://github.com/binbandit/snpm/commit/1f82c21ea31c34891f751e919bf30994cb4e09d1))
 - *(lockfile)* Cover sidecar invalidation and round-trip edge cases ([43a34e5](https://github.com/binbandit/snpm/commit/43a34e51f6c0ce8aabc142eb739c45d303640123))
 - *(lifecycle)* Cover empty / blocked / mixed / failure paths ([e0a1f4d](https://github.com/binbandit/snpm/commit/e0a1f4d1560968ed16186d2eda84f3f6b65d2e3a))
+- *(linker)* Make link-capability tests independent of process state ([bb36dce](https://github.com/binbandit/snpm/commit/bb36dce4a69cdccd38bdd50ffaa035242e65b344))
+- *(lifecycle)* Fill the tasks field in the workspace config fixture ([738746e](https://github.com/binbandit/snpm/commit/738746e952dea3ddfe75556447c0182cc651a0df))
+- Fill the deprecated field in registry version fixtures ([e1da90d](https://github.com/binbandit/snpm/commit/e1da90d2a57803ad363eec739cc5d5c773c215ad))
 
 ### <!-- 7 -->⚙️ Miscellaneous Tasks
 
@@ -443,7 +479,12 @@ All notable changes to this project will be documented in this file.
 - *(release)* Bump version to 2026.7.29 [skip ci] ([c9974e6](https://github.com/binbandit/snpm/commit/c9974e610cf7b4682d64b6e41d1497558856b900))
 - *(release)* Merge 2026.7.29 release [skip ci] ([2d28e46](https://github.com/binbandit/snpm/commit/2d28e46657e2ad80502d0edfff6a9952b0ebf112))
 - Clean repository attribution metadata ([8ad7d02](https://github.com/binbandit/snpm/commit/8ad7d02337d16dafafc17b469a03d2bafe4beb4d))
-- *(release)* Bump version to 2026.8.25 [skip ci] ([db2d3f5](https://github.com/binbandit/snpm/commit/db2d3f50e4aef0af99961630593a6d49db239778))
+- *(release)* Bump version to 2026.8.25 [skip ci] ([a4ec2ec](https://github.com/binbandit/snpm/commit/a4ec2ec7de2d133e26b77f98d43023e62c7d8ebd))
+- *(release)* Merge 2026.8.25 release [skip ci] ([ad81172](https://github.com/binbandit/snpm/commit/ad811729d1bf73e0031b5609913175413111b22a))
+- *(docs-site)* Upgrade fumadocs and move to @fuma-translate/react ([229d565](https://github.com/binbandit/snpm/commit/229d565de055585511ae63930393f4512a4936a0))
+- *(npm-package)* Upgrade adm-zip and tar ([d6458fd](https://github.com/binbandit/snpm/commit/d6458fd022144de42de151aad8ea7143a6de887a))
+- Ignore compat-lab harness output ([fbef8cd](https://github.com/binbandit/snpm/commit/fbef8cd078e942c698ebc0749c0f0a8afc25d02c))
+- *(release)* Bump version to 2026.9.2 [skip ci] ([8ffe562](https://github.com/binbandit/snpm/commit/8ffe56213d9aa951e87d5ae52756ed54ea3a0b1d))
 
 ## [2026.1.16] - 2026-01-16
 
